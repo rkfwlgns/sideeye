@@ -1,0 +1,449 @@
+import SwiftUI
+import SideEyeCore
+
+/// Guided first-run setup: connect an email account, then (optionally) an AI provider.
+/// Shown as a sheet on first launch and from the "Set Up SideEye" button.
+struct SetupAssistantView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    enum Step: Int, CaseIterable {
+        case welcome, email, ai, done
+
+        var title: String {
+            switch self {
+            case .welcome: "Welcome"
+            case .email: "Email"
+            case .ai: "AI"
+            case .done: "Done"
+            }
+        }
+    }
+
+    @State private var step: Step = .welcome
+
+    // Email drafts
+    @State private var presetID = MailProviderPreset.gmail.id
+    @State private var emailAddress = ""
+    @State private var appPassword = ""
+    @State private var emailSkipped = false
+    @State private var emailError: String?
+
+    // AI drafts (committed to settings and the Keychain on Continue)
+    @State private var aiKind: LLMProviderKind = .none
+    @State private var apiKey = ""
+    @State private var aiModel = ""
+    @State private var ollamaURL = "http://localhost:11434"
+    @State private var testState: TestState = .idle
+    @State private var aiError: String?
+
+    enum TestState: Equatable {
+        case idle, testing, passed, failed(String)
+    }
+
+    private var preset: MailProviderPreset {
+        MailProviderPreset.all.first { $0.id == presetID } ?? .gmail
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            StepIndicator(current: step)
+                .padding(.vertical, 14)
+            Divider()
+            ScrollView {
+                Group {
+                    switch step {
+                    case .welcome: welcomeStep
+                    case .email: emailStep
+                    case .ai: aiStep
+                    case .done: doneStep
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(24)
+            }
+            Divider()
+            footer
+                .padding(16)
+        }
+        .frame(width: 600, height: 580)
+        .onAppear(perform: loadExisting)
+    }
+
+    // MARK: - Steps
+
+    private var welcomeStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image(systemName: "eye.circle.fill")
+                .font(.system(size: 56))
+                .foregroundStyle(.tint)
+            Text("Let's set up SideEye")
+                .font(.largeTitle.bold())
+            Text("Two quick steps:")
+            Label("Connect your email account", systemImage: "envelope")
+            Label("Optionally, add an AI provider to catch scams written in plain language", systemImage: "sparkles")
+            Text("Passwords and API keys are stored in your Mac's Keychain. SideEye has no server, and nothing is sent anywhere until you turn it on.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.top, 8)
+        }
+    }
+
+    private var emailStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Connect your email").font(.title2.bold())
+
+            Picker("Provider", selection: $presetID) {
+                ForEach(MailProviderPreset.all) { preset in
+                    Text(preset.auth == .oauth2 ? "\(preset.displayName) (coming soon)" : preset.displayName)
+                        .tag(preset.id)
+                        .selectionDisabled(preset.auth == .oauth2)
+                }
+            }
+            .pickerStyle(.radioGroup)
+
+            AppPasswordInstructions(preset: preset)
+
+            Form {
+                TextField("Email address", text: $emailAddress, prompt: Text("you@example.com"))
+                    .textContentType(.emailAddress)
+                SecureField("App password", text: $appPassword, prompt: Text(passwordPrompt))
+            }
+            .formStyle(.grouped)
+            .padding(.horizontal, -20)
+
+            if let emailError {
+                Label(emailError, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+            }
+
+            Label("SideEye can't download real mail yet, so you'll keep seeing the demo inbox. Your account is saved and will connect once mail support lands.",
+                  systemImage: "info.circle")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .onChange(of: presetID) { emailError = nil }
+    }
+
+    private var passwordPrompt: String {
+        if let account = model.account, account.preset.id == presetID, AccountStore.hasPassword(for: account) {
+            return "Saved in Keychain"
+        }
+        return "Paste the app password"
+    }
+
+    private var aiStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Add an AI provider (optional)").font(.title2.bold())
+            Text("SideEye's built-in rules catch spoofed senders, look-alike domains, and dangerous links and attachments. An AI model also catches scams that are just persuasive writing, like fake invoices and \"quick favor\" requests.")
+                .foregroundStyle(.secondary)
+
+            Picker("Provider", selection: $aiKind) {
+                ForEach(LLMProviderKind.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.radioGroup)
+            .onChange(of: aiKind) { loadAIDrafts(); testState = .idle; aiError = nil }
+
+            if aiKind != .none {
+                Form {
+                    if aiKind.needsAPIKey {
+                        SecureField("API key", text: $apiKey,
+                                    prompt: Text(KeychainStore.has(aiKind.keychainAccount) ? "Saved in Keychain" : "Paste your key"))
+                    }
+                    TextField("Model", text: $aiModel, prompt: Text(modelPrompt))
+                    if aiKind == .ollama {
+                        TextField("Server", text: $ollamaURL)
+                    }
+                }
+                .formStyle(.grouped)
+                .padding(.horizontal, -20)
+                .onChange(of: apiKey) { testState = .idle }
+                .onChange(of: aiModel) { testState = .idle }
+
+                HStack {
+                    Button("Test") { Task { await runTest() } }
+                        .disabled(draftLLM == nil || testState == .testing)
+                    switch testState {
+                    case .idle: EmptyView()
+                    case .testing: ProgressView().controlSize(.small)
+                    case .passed: Label("It works", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .failed(let message): Label(message, systemImage: "xmark.circle.fill").foregroundStyle(.red)
+                    }
+                }
+
+                if let link = keyHelpURL {
+                    Link("Where do I get an API key?", destination: link)
+                }
+                Text(privacyNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let aiError {
+                Label(aiError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var doneStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 56))
+                .foregroundStyle(.green)
+            Text("You're all set").font(.largeTitle.bold())
+
+            if let account = model.account {
+                Label("\(account.emailAddress) (\(account.preset.displayName))", systemImage: "envelope")
+            } else {
+                Label("No email account yet. You can add one anytime with Set Up SideEye.", systemImage: "envelope")
+                    .foregroundStyle(.secondary)
+            }
+            Label(aiSummary, systemImage: "sparkles")
+
+            Text("You can change any of this later with the Set Up SideEye button in the sidebar, or in Settings (⌘,).")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.top, 8)
+        }
+    }
+
+    // MARK: - Footer and navigation
+
+    private var footer: some View {
+        HStack {
+            if step == .welcome || step == .email || step == .ai {
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            Spacer()
+            if step == .email || step == .ai {
+                Button("Back") { go(-1) }
+            }
+            if step == .email {
+                Button("Skip") { emailSkipped = true; emailError = nil; go(1) }
+            }
+            Button(step == .done ? "Start Using SideEye" : "Continue") { advance() }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private func go(_ delta: Int) {
+        if let next = Step(rawValue: step.rawValue + delta) { step = next }
+    }
+
+    private func advance() {
+        switch step {
+        case .welcome:
+            go(1)
+        case .email:
+            if saveEmail() { emailSkipped = false; go(1) }
+        case .ai:
+            if saveAI() { go(1) }
+        case .done:
+            dismiss()
+        }
+    }
+
+    // MARK: - Saving
+
+    private func saveEmail() -> Bool {
+        let address = emailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Google shows app passwords in groups of four separated by spaces; the spaces aren't part of it.
+        let password = appPassword.filter { !$0.isWhitespace }
+
+        guard preset.auth == .appPassword else {
+            emailError = "\(preset.displayName) sign-in isn't available yet. Pick another provider or Skip."
+            return false
+        }
+        guard Self.looksLikeEmail(address) else {
+            emailError = "That doesn't look like an email address."
+            return false
+        }
+
+        var account = model.account ?? MailAccount(emailAddress: address, preset: preset)
+        let switchingProvider = account.preset.id != preset.id
+        account.emailAddress = address
+        account.preset = preset
+
+        let hasSavedPassword = !switchingProvider && AccountStore.hasPassword(for: account)
+        guard !password.isEmpty || hasSavedPassword else {
+            emailError = "Paste the app password from \(preset.displayName)."
+            return false
+        }
+        do {
+            try model.saveAccount(account, password: password)
+            appPassword = ""
+            emailError = nil
+            return true
+        } catch {
+            emailError = "Couldn't save to the Keychain: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    private func saveAI() -> Bool {
+        let defaults = UserDefaults.standard
+        if aiKind.needsAPIKey && apiKey.isEmpty && !KeychainStore.has(aiKind.keychainAccount) {
+            aiError = "Paste an API key, or choose Off to skip AI for now."
+            return false
+        }
+        if aiKind == .openAI || aiKind == .ollama, aiModel.trimmingCharacters(in: .whitespaces).isEmpty {
+            aiError = "Enter a model name."
+            return false
+        }
+        do {
+            if aiKind.needsAPIKey, !apiKey.isEmpty {
+                try KeychainStore.set(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), for: aiKind.keychainAccount)
+                apiKey = ""
+            }
+        } catch {
+            aiError = "Couldn't save to the Keychain: \(error.localizedDescription)"
+            return false
+        }
+        defaults.set(aiKind.rawValue, forKey: SettingsKey.llmProvider)
+        let model = aiModel.trimmingCharacters(in: .whitespaces)
+        switch aiKind {
+        case .none: break
+        case .anthropic: defaults.set(model.isEmpty ? "claude-haiku-5-5" : model, forKey: SettingsKey.anthropicModel)
+        case .openAI: defaults.set(model, forKey: SettingsKey.openAIModel)
+        case .ollama:
+            defaults.set(model, forKey: SettingsKey.ollamaModel)
+            defaults.set(ollamaURL, forKey: SettingsKey.ollamaURL)
+        }
+        aiError = nil
+        return true
+    }
+
+    // MARK: - Loading existing settings
+
+    private func loadExisting() {
+        if let account = model.account {
+            presetID = account.preset.id
+            emailAddress = account.emailAddress
+        }
+        aiKind = LLMProviderKind(rawValue: UserDefaults.standard.string(forKey: SettingsKey.llmProvider) ?? "") ?? .none
+        loadAIDrafts()
+    }
+
+    private func loadAIDrafts() {
+        let defaults = UserDefaults.standard
+        apiKey = ""
+        switch aiKind {
+        case .none: aiModel = ""
+        case .anthropic: aiModel = defaults.string(forKey: SettingsKey.anthropicModel) ?? "claude-haiku-5-5"
+        case .openAI: aiModel = defaults.string(forKey: SettingsKey.openAIModel) ?? ""
+        case .ollama:
+            aiModel = defaults.string(forKey: SettingsKey.ollamaModel) ?? ""
+            ollamaURL = defaults.string(forKey: SettingsKey.ollamaURL) ?? "http://localhost:11434"
+        }
+    }
+
+    // MARK: - AI helpers
+
+    /// The provider built from what's typed, falling back to the saved key.
+    private var draftLLM: (any LLMProvider)? {
+        let key = apiKey.isEmpty ? KeychainStore.get(aiKind.keychainAccount) : apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ProviderFactory.makeLLM(kind: aiKind, apiKey: key, model: aiModel, ollamaURL: ollamaURL)
+    }
+
+    private func runTest() async {
+        guard let llm = draftLLM else { return }
+        testState = .testing
+        if let failure = await ProviderFactory.testLLM(llm) {
+            testState = .failed(failure)
+        } else {
+            testState = .passed
+        }
+    }
+
+    private var modelPrompt: String {
+        switch aiKind {
+        case .anthropic: "claude-haiku-5-5"
+        case .openAI: "Model name"
+        case .ollama: "A model you've pulled with ollama pull"
+        case .none: ""
+        }
+    }
+
+    private var keyHelpURL: URL? {
+        switch aiKind {
+        case .anthropic: URL(string: "https://console.anthropic.com/settings/keys")
+        case .openAI: URL(string: "https://platform.openai.com/api-keys")
+        case .ollama: URL(string: "https://ollama.com/download")
+        case .none: nil
+        }
+    }
+
+    private var privacyNote: String {
+        aiKind == .ollama
+            ? "Runs entirely on this Mac. No email content leaves your computer."
+            : "Email content is sent to \(aiKind.title) for analysis. Your key is stored in the macOS Keychain."
+    }
+
+    private var aiSummary: String {
+        let kind = LLMProviderKind(rawValue: UserDefaults.standard.string(forKey: SettingsKey.llmProvider) ?? "") ?? .none
+        return kind == .none ? "AI analysis is off (rules only)" : "AI analysis with \(kind.title)"
+    }
+
+    static func looksLikeEmail(_ text: String) -> Bool {
+        let parts = text.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, !text.contains(" ") else { return false }
+        let domain = parts[1]
+        return domain.contains(".") && !domain.hasPrefix(".") && !domain.hasSuffix(".")
+    }
+}
+
+// MARK: - Pieces
+
+private struct StepIndicator: View {
+    let current: SetupAssistantView.Step
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(SetupAssistantView.Step.allCases, id: \.self) { step in
+                HStack(spacing: 6) {
+                    Image(systemName: step.rawValue < current.rawValue ? "checkmark.circle.fill"
+                          : step == current ? "\(step.rawValue + 1).circle.fill" : "\(step.rawValue + 1).circle")
+                        .foregroundStyle(step.rawValue <= current.rawValue ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    Text(step.title)
+                        .fontWeight(step == current ? .semibold : .regular)
+                        .foregroundStyle(step == current ? .primary : .secondary)
+                }
+                if step != SetupAssistantView.Step.allCases.last {
+                    Rectangle().fill(.separator).frame(width: 24, height: 1)
+                }
+            }
+        }
+    }
+}
+
+/// Provider-specific steps for creating an app password.
+private struct AppPasswordInstructions: View {
+    let preset: MailProviderPreset
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                switch preset.id {
+                case "gmail":
+                    Text("Gmail needs an **app password**, not your regular password.")
+                    Text("1. Turn on 2-Step Verification for your Google account, if it isn't already.")
+                    Text("2. Open the App passwords page, name it \"SideEye\", and click Create.")
+                    Text("3. Copy the 16-letter password and paste it below.")
+                    Link("Open Google App passwords", destination: URL(string: "https://myaccount.google.com/apppasswords")!)
+                case "yahoo":
+                    Text("Yahoo Mail needs an **app password**, not your regular password.")
+                    Text("1. Open Yahoo Account security.")
+                    Text("2. Choose Generate app password, name it \"SideEye\", and click Generate.")
+                    Text("3. Copy the password and paste it below.")
+                    Link("Open Yahoo Account security", destination: URL(string: "https://login.yahoo.com/account/security")!)
+                default:
+                    Text("\(preset.displayName) requires signing in through Microsoft in your browser. That's coming in a later version.")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(4)
+        }
+    }
+}
