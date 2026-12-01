@@ -1,0 +1,19 @@
+Authentication-Results: mx.google.com;
+       dkim=pass header.i=@github.com header.s=pf2023 header.b=abc;
+       spf=pass (google.com: domain of noreply@github.com designates 192.30.252.1 as permitted sender) smtp.mailfrom=noreply@github.com;
+       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=github.com
+From: GitHub <noreply@github.com>
+To: alex@example.com
+Subject: [GitHub] A new SSH key was added to your account
+Date: Mon, 30 Nov 2026 10:02:11 +0000
+Message-ID: <legit-001@github.com>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Hey alex,
+
+A new public key was added to your account. If you did not add it, review your keys:
+https://github.com/settings/keys
+
+Thanks,
+The GitHub Team

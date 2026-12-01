@@ -1,0 +1,37 @@
+# Roadmap
+
+## v0.1: Read and triage
+
+- [x] Detection engine (`SideEyeCore`): MIME parsing, auth results, sender, link, and attachment rules
+- [x] Look-alike domain detector
+- [x] Sus scoring with "rules win" policy
+- [x] LLM providers: Anthropic, OpenAI, Ollama, with injection-resistant prompt and strict JSON
+- [x] Reputation: local URLhaus/OpenPhish matching, Google Safe Browsing
+- [x] SwiftUI shell: inbox, sus badges, verdict card with mascot, "why it's sus", safe HTML viewer, link confirmation
+- [x] Settings with Keychain-backed keys
+- [x] Demo inbox
+- [ ] **IMAP service** with `swift-nio-imap`: TLS, `EXAMINE`/`BODY.PEEK`, UID FETCH, IDLE
+- [x] Setup Assistant: first-run guided setup for email (Gmail, Yahoo app passwords) and AI provider, with key test; opens from the sidebar and Help menu
+- [ ] Account setup: verify Gmail and Yahoo credentials with a live IMAP connection test
+- [ ] Outlook.com / Microsoft 365 OAuth (Entra public client, system browser sign-in, XOAUTH2)
+- [ ] Inbox actions over IMAP: read/unread, flag, archive, move, delete to Trash, Quarantine folder
+- [ ] Local cache (SQLite + full-text search) and search over it
+- [ ] Automatic threat feed refresh every few hours
+- [ ] Unit tests for the app layer; CI with GitHub Actions (`swift test` on macOS runners)
+
+## v0.2: Polish
+
+- Compose, reply, forward over SMTP
+- Multiple accounts and a unified inbox
+- Notifications for Totally sus mail
+- "Report a false verdict" flow that exports a sanitized sample
+- Full Public Suffix List
+- Safe Browsing hash-prefix lookups (privacy)
+- Domain age via RDAP
+
+## v0.3 and beyond
+
+- Gmail OAuth (bring-your-own client ID, then verification if adoption warrants)
+- Developer ID signing, notarization, Sparkle updates
+- Evaluation harness (Python) with a labeled corpus to measure detection quality per release
+- Windows/Linux exploration
