@@ -7,7 +7,7 @@ SideEye is a free, open-source Mac email app that gives every message a side-eye
 - **Setup Assistant**, a safe email viewer, a Quarantine folder, **Help → How SideEye Works**, and a Professional mode for work Macs.
 
 ## Install
-1. Download `SideEye-0.1.0.zip`, unzip it, and drag **SideEye** into Applications.
+1. Download `SideEye-0.1.0.dmg`, open it, and drag **SideEye** onto the **Applications** folder. (Prefer a zip? `SideEye-0.1.0.zip` has the same app.)
 2. Open it. macOS will say it can't check the app, because it isn't registered with Apple yet. Click **Done**.
 3. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once.
 
