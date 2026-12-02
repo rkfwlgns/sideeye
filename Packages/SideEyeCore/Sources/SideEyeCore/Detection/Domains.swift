@@ -1,5 +1,9 @@
 import Foundation
 
+// Domain helpers for the look-alike checks: finding a domain's registrable part
+// (mail.paypal.com -> paypal.com), and spotting imitations of known brands through swapped
+// characters, small misspellings, punycode, and brand names glued onto other domains.
+
 public enum Domains {
 
     /// Common multi-label public suffixes. A full Public Suffix List is on the roadmap;

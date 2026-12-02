@@ -1,5 +1,9 @@
 import Foundation
 
+// The quick checks. Each rule looks at one part of an email (sender authentication, sender,
+// links, attachments) and returns findings with a severity. Rules are deterministic, instant,
+// and never touch the network. Point values and verdict thresholds live in SusAnalyzer.swift.
+
 /// Context shared by all rules for one analysis run.
 public struct RuleContext: Sendable {
     public var lookalikes: LookalikeDetector
@@ -31,25 +35,25 @@ public struct AuthenticationRule: DetectionRule {
     public func evaluate(_ message: EmailMessage, context: RuleContext) -> [Finding] {
         guard let auth = message.authResults else {
             return [Finding(id: "auth.missing", source: .authentication, severity: .info,
-                            title: "No authentication results",
-                            detail: "Your mail provider didn't record SPF/DKIM/DMARC results for this message.")]
+                            title: "No sender check on record",
+                            detail: "Your mail provider didn't record whether this sender is genuine.")]
         }
         var findings: [Finding] = []
         if auth.dmarc == .fail {
             findings.append(Finding(id: "auth.dmarc.fail", source: .authentication, severity: .high,
-                                    title: "Failed DMARC",
-                                    detail: "The sender's domain says it didn't send this, or it couldn't be verified."))
+                                    title: "Sender couldn't be verified",
+                                    detail: "\(message.from?.domain ?? "The sender's domain") says it didn't send this, or it couldn't be confirmed (DMARC failed)."))
         }
         let spfBad = auth.spf == .fail || auth.spf == .permerror
         let dkimBad = auth.dkim == .fail || auth.dkim == .permerror
         if spfBad && dkimBad {
             findings.append(Finding(id: "auth.spf_dkim.fail", source: .authentication, severity: .high,
-                                    title: "Failed SPF and DKIM",
-                                    detail: "Neither the sending server nor the message signature checks out."))
+                                    title: "Failed both sender checks",
+                                    detail: "It wasn't sent from an approved server, and its digital signature doesn't match (SPF and DKIM failed)."))
         } else if spfBad || auth.spf == .softfail {
             findings.append(Finding(id: "auth.spf.weak", source: .authentication, severity: .low,
-                                    title: "SPF didn't pass",
-                                    detail: "The server that sent this isn't clearly authorized by the sender's domain."))
+                                    title: "Sent from an unexpected server",
+                                    detail: "The server that sent this isn't clearly approved by the sender's domain (SPF didn't pass)."))
         }
         return findings
     }
@@ -148,7 +152,7 @@ public struct LinkRule: DetectionRule {
             }
             if host.split(separator: ".").contains(where: { $0.hasPrefix("xn--") }) {
                 add(Finding(id: "link.punycode", source: .link, severity: .medium,
-                            title: "Link uses an internationalized domain",
+                            title: "Link may use look-alike letters",
                             detail: "\(host) may use foreign characters that look like normal letters."))
             }
             if Self.shorteners.contains(Domains.registrableDomain(host)) {

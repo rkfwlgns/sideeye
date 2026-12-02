@@ -1,6 +1,9 @@
 import Foundation
 import SideEyeCore
 
+// Builds the detection pipeline from the user's settings: which AI provider (if any) and which
+// reputation checks are on. Settings live in UserDefaults; keys come from the Keychain.
+
 enum LLMProviderKind: String, CaseIterable, Identifiable {
     case none, anthropic, openAI, ollama
 

@@ -1,8 +1,8 @@
 import Foundation
 import SideEyeCore
 
-/// A demo inbox so the UI and detection engine can be developed before IMAP is wired up.
-/// Every sample is fictional.
+/// The demo inbox, shown until an email account is connected, so people can see every verdict level
+/// right away. Every sample is fictional.
 actor MockMailService: MailService {
 
     private var flags: [UInt32: (read: Bool, flagged: Bool)] = [:]

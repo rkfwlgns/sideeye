@@ -22,6 +22,7 @@ struct SideEyeApp: App {
                 Button("Set Up SideEye…") { model.isShowingSetup = true }
             }
             CommandGroup(before: .help) {
+                HowItWorksMenuButton()
                 Button("Setup Assistant…") { model.isShowingSetup = true }
                 Divider()
             }
@@ -30,6 +31,12 @@ struct SideEyeApp: App {
                     .keyboardShortcut("r")
             }
         }
+
+        Window("How SideEye Works", id: HowItWorksView.windowID) {
+            HowItWorksView()
+                .environment(\.personality, personality)
+        }
+        .windowResizability(.contentSize)
 
         Settings {
             SettingsView()

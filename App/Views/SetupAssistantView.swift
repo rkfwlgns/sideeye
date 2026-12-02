@@ -39,6 +39,11 @@ struct SetupAssistantView: View {
     @State private var ollamaURL = "http://localhost:11434"
     @State private var testState: TestState = .idle
     @State private var aiError: String?
+    @State private var ollama: OllamaStatus = .checking
+
+    enum OllamaStatus: Equatable {
+        case checking, notRunning, running(models: [String])
+    }
 
     enum TestState: Equatable {
         case idle, testing, passed, failed(String)
@@ -117,7 +122,7 @@ struct SetupAssistantView: View {
             Form {
                 TextField("Email address", text: $emailAddress, prompt: Text("you@example.com"))
                     .textContentType(.emailAddress)
-                SecureField("App password", text: $appPassword, prompt: Text(passwordPrompt))
+                SecureField("\(preset.displayName) app password", text: $appPassword, prompt: Text(passwordPrompt))
             }
             .formStyle(.grouped)
             .padding(.horizontal, -20)
@@ -125,6 +130,20 @@ struct SetupAssistantView: View {
             if let emailError {
                 Label(emailError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
+            }
+
+            if let account = model.account {
+                // Removes the saved address and deletes the app password from the Keychain. SideEye goes back to the demo inbox.
+                Button("Disconnect \(account.emailAddress)", systemImage: "xmark.circle", role: .destructive) {
+                    do {
+                        try model.removeAccount()
+                        emailAddress = ""
+                        appPassword = ""
+                    } catch {
+                        emailError = error.localizedDescription
+                    }
+                }
+                .buttonStyle(.borderless)
             }
 
             if testingConnection {
@@ -146,7 +165,7 @@ struct SetupAssistantView: View {
         if let account = model.account, account.preset.id == presetID, AccountStore.hasPassword(for: account) {
             return "Saved in Keychain"
         }
-        return "Paste the app password"
+        return preset.id == "gmail" ? "16 letters from Google" : "From \(preset.displayName)"
     }
 
     private var aiStep: some View {
@@ -159,17 +178,32 @@ struct SetupAssistantView: View {
                 ForEach(LLMProviderKind.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.radioGroup)
-            .onChange(of: aiKind) { loadAIDrafts(); testState = .idle; aiError = nil }
+            .onChange(of: aiKind) {
+                loadAIDrafts(); testState = .idle; aiError = nil
+                if aiKind == .ollama { Task { await checkOllama() } }
+            }
 
-            if aiKind != .none {
+            if aiKind == .ollama {
+                ollamaSetup
+            }
+
+            if aiKind != .none && !(aiKind == .ollama && ollama == .notRunning) {
                 Form {
                     if aiKind.needsAPIKey {
                         SecureField("API key", text: $apiKey,
                                     prompt: Text(KeychainStore.has(aiKind.keychainAccount) ? "Saved in Keychain" : "Paste your key"))
                     }
-                    TextField("Model", text: $aiModel, prompt: Text(modelPrompt))
+                    if aiKind == .ollama, case .running(let models) = ollama, !models.isEmpty {
+                        Picker("Model", selection: $aiModel) {
+                            if !models.contains(aiModel) { Text("Choose a model").tag(aiModel) }
+                            ForEach(models, id: \.self) { Text($0).tag($0) }
+                        }
+                    } else {
+                        TextField("Model", text: $aiModel, prompt: Text(modelPrompt))
+                    }
                     if aiKind == .ollama {
                         TextField("Server", text: $ollamaURL)
+                            .onSubmit { Task { await checkOllama() } }
                     }
                 }
                 .formStyle(.grouped)
@@ -188,7 +222,7 @@ struct SetupAssistantView: View {
                     }
                 }
 
-                if let link = keyHelpURL {
+                if aiKind.needsAPIKey, let link = keyHelpURL {
                     Link("Where do I get an API key?", destination: link)
                 }
                 Text(privacyNote)
@@ -199,6 +233,68 @@ struct SetupAssistantView: View {
             if let aiError {
                 Label(aiError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
             }
+        }
+    }
+
+    /// Ollama needs no key: it's a free app that runs models on this Mac. Detect it and guide setup.
+    @ViewBuilder
+    private var ollamaSetup: some View {
+        switch ollama {
+        case .checking:
+            HStack { ProgressView().controlSize(.small); Text("Looking for Ollama on this Mac…") }
+        case .running(let models) where !models.isEmpty:
+            Label("Ollama is running. No API key needed. Pick a model below.", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        case .running, .notRunning:
+            GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
+                    if ollama == .notRunning {
+                        Label("Ollama isn't running on this Mac", systemImage: "exclamationmark.circle")
+                            .font(.headline)
+                        Text("Ollama is a free app that runs AI models on your Mac. No API key or account needed, and your email never leaves your computer.")
+                            .foregroundStyle(.secondary)
+                        Text("1. Download Ollama, open it, and leave it running.")
+                    } else {
+                        Label("Ollama is running, but has no models yet", systemImage: "exclamationmark.circle")
+                            .font(.headline)
+                    }
+                    Text("\(ollama == .notRunning ? "2" : "1"). In Terminal, download a model (a few GB):")
+                    Text("ollama pull llama3.2")
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding(6)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                    Text("\(ollama == .notRunning ? "3" : "2"). Click Check again.")
+                    HStack {
+                        if ollama == .notRunning {
+                            Link(destination: URL(string: "https://ollama.com/download")!) {
+                                Label("Download Ollama", systemImage: "arrow.up.right.square")
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        Button("Check again") { Task { await checkOllama() } }
+                    }
+                    .padding(.top, 4)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
+            }
+        }
+    }
+
+    private func checkOllama() async {
+        ollama = .checking
+        guard let base = URL(string: ollamaURL.trimmingCharacters(in: .whitespaces)) else { ollama = .notRunning; return }
+        struct Tags: Decodable { struct Model: Decodable { var name: String }; var models: [Model] }
+        do {
+            var request = URLRequest(url: base.appending(path: "api/tags"), timeoutInterval: 3)
+            request.httpMethod = "GET"
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let names = try JSONDecoder().decode(Tags.self, from: data).models.map(\.name).sorted()
+            ollama = .running(models: names)
+            if aiModel.isEmpty, let first = names.first { aiModel = first }
+        } catch {
+            ollama = .notRunning
         }
     }
 
@@ -357,6 +453,7 @@ struct SetupAssistantView: View {
         }
         aiKind = LLMProviderKind(rawValue: UserDefaults.standard.string(forKey: SettingsKey.llmProvider) ?? "") ?? .none
         loadAIDrafts()
+        if aiKind == .ollama { Task { await checkOllama() } }
     }
 
     private func loadAIDrafts() {
@@ -460,13 +557,24 @@ private struct AppPasswordInstructions: View {
             VStack(alignment: .leading, spacing: 8) {
                 switch preset.id {
                 case "gmail":
-                    Text("Gmail needs an **app password**, not your regular password.")
-                    Text("1. Turn on 2-Step Verification for your Google account, if it isn't already.")
-                    Text("2. Open the App passwords page, name it \"SideEye\", and click Create.")
-                    Text("3. Copy the 16-letter password and paste it below.")
-                    Link("Open Google App passwords", destination: URL(string: "https://myaccount.google.com/apppasswords")!)
+                    Label("First, get an app password from Google", systemImage: "key.fill")
+                        .font(.headline)
+                    Text("Your regular Gmail password won't work here. Google makes a separate 16-letter password just for SideEye, which you can revoke anytime.")
+                        .foregroundStyle(.secondary)
+                    Text("1. Click the button below and sign in to Google.")
+                    Text("2. If asked, turn on 2-Step Verification first.")
+                    Text("3. Name it \"SideEye\", click **Create**, and copy the 16-letter password.")
+                    Text("4. Paste it into **App password** below.")
+                    Link(destination: URL(string: "https://myaccount.google.com/apppasswords")!) {
+                        Label("Create a Google app password", systemImage: "arrow.up.right.square")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.top, 4)
                 case "yahoo":
-                    Text("Yahoo Mail needs an **app password**, not your regular password.")
+                    Label("First, get an app password from Yahoo", systemImage: "key.fill")
+                        .font(.headline)
+                    Text("Your regular Yahoo password won't work here. Yahoo makes a separate password just for SideEye, which you can revoke anytime.")
+                        .foregroundStyle(.secondary)
                     Text("1. Open Yahoo Account security.")
                     Text("2. Choose Generate app password, name it \"SideEye\", and click Generate.")
                     Text("3. Copy the password and paste it below.")

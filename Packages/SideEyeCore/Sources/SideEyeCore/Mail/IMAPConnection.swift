@@ -1,6 +1,9 @@
 import Foundation
 import Network
 
+// One encrypted (TLS) connection to a mail server: sends a tagged command, then reads responses
+// until the server answers that tag. Framing and parsing live in IMAPProtocol.swift.
+
 public enum IMAPError: Error, LocalizedError, Equatable {
     case connectionFailed(String)
     case authenticationFailed(String)

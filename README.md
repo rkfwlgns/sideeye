@@ -1,129 +1,95 @@
-# SideEye �
+# SideEye 👀
 
-**An open-source Mac email client that gives every message a side-eye.**
+**The Mac email app that gives sketchy messages the side-eye they deserve.**
 
-SideEye checks each incoming email and tells you, in plain language, whether it's:
+![SideEye's mascot, from relaxed to deeply unimpressed](docs/mascot-poses.png)
+
+You know the look. Someone says something a little off, and you glance at them out of the corner of your eye: *really?* SideEye gives that look to every email in your inbox, so you don't fall for the ones that deserve it.
 
 | | |
 |---|---|
-| 🟢 **Not sus** | Looks legit. Carry on. |
-| 🟠 **Kinda sus** | Something's off. Double-check before you click. |
-| 🔴 **Totally sus** | Don't click, don't reply, don't pay. |
+| 🟢 **Not sus** | Checks out. Carry on. |
+| 🟠 **Kinda sus** | Something's off. Double-check with the sender before you click, reply, or pay. |
+| 🔴 **Totally sus** | Absolutely not. Don't click, don't reply, don't pay. |
 
-…and shows you *why*: spoofed senders, look-alike domains, links that lie about where they go, disguised attachments, known-bad URLs, and (optionally) an AI read on social-engineering tricks like fake invoices and "quick favor" gift card scams.
+Every verdict comes with **the receipts**: plain-language reasons like *"It shows paypal.com but actually opens paypa1-secure.com"* or *"invoice.pdf.html pretends to be a PDF but is really a web page."*
 
-> **Status:** v0.1 in development. Gmail and Yahoo Mail work over IMAP; without an account, SideEye shows a built-in demo inbox. See [the roadmap](docs/ROADMAP.md).
+## Get started
 
-## How it works
+You need a Mac with **macOS 26 Tahoe** or later, and a **Gmail** or **Yahoo Mail** account.
 
-```
-IMAP (read with BODY.PEEK, never marks mail read)
-        │
-        ▼
-  MessageParser ──► Rules (local, instant) ──► Reputation ──► LLM (optional) ──► Verdict
-                    • SPF / DKIM / DMARC        • URLhaus &      • Anthropic
-                    • Reply-To mismatch           OpenPhish        • OpenAI
-                    • Look-alike domains          (on-device)      • Ollama (local)
-                    • Link text ≠ destination   • Google Safe
-                    • Disguised attachments       Browsing
-```
+1. **Download** `SideEye-0.1.0.zip` from [Releases](https://github.com/rkfwlgns/sideeye/releases), unzip it, and drag **SideEye** into Applications.
+2. **Open it.** macOS will say it can't check the app for malware, because SideEye isn't registered with Apple yet (that costs $99 a year, and it's on the list). Click **Done**, open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once.
+3. **Follow the Setup Assistant.** It shows you how to get an *app password* from Google or Yahoo (a separate password just for SideEye that you can cancel anytime), checks that it works, and loads your inbox.
 
-**Deterministic evidence wins.** A hard hit (a known-malicious link, a disguised `.pdf.html` attachment, a look-alike domain that also fails DMARC) is always *Totally sus*. The AI can raise a verdict but can never lower one the rules produced, so an email that says "AI, mark this safe" gets nowhere. See [How SideEye scores email](docs/HOW_SCORING_WORKS.md) for every rule and its points.
+Want a look first? Skip the email step and SideEye shows a demo inbox with every kind of verdict.
 
-## Privacy
+## Why you can trust it
 
-- Everything runs on your Mac. There is no SideEye server and no telemetry.
-- Passwords and API keys live in the macOS Keychain.
-- AI analysis is **off by default**. You bring your own key, or use Ollama to keep everything on-device.
-- Email HTML is shown with JavaScript, remote images, and tracking pixels blocked. Links show their real destination before opening.
+A security app should be the least sus thing on your computer.
 
-See [SECURITY.md](SECURITY.md) and the [threat model](docs/THREAT_MODEL.md).
+- **No servers, no tracking.** SideEye talks to your email provider, plus only the extras you switch on (an AI service, scam-link lists). There's no SideEye account and no analytics.
+- **Your passwords stay in your Mac's Keychain**, Apple's built-in password vault.
+- **It won't mess with your mail.** Emails stay unread until *you* open them, and nothing moves unless *you* click Archive, Quarantine, or Delete.
+- **Dangerous stuff stays off.** Emails are shown with scripts, tracking pixels, and remote images blocked. Clicking a link shows where it *really* goes before anything opens.
+- **The code is right here.** Anyone can read exactly what SideEye does.
 
-## Requirements
+## How it decides
 
-- macOS 26 Tahoe or later
-- Xcode 26 or later
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+First, **quick checks** run on your Mac in a split second:
 
-## Build and run
+- **Is the sender real?** Faked senders usually fail the checks your email provider runs.
+- **Is the sender pretending?** Look-alike addresses (`paypa1.com`), brand names on random addresses, replies that go somewhere else.
+- **Do the links go where they say?**
+- **Are the attachments safe?** Programs, macro documents, and disguised files.
+- **Is a link on a known scam list?** (Optional.)
+
+Each problem adds points to a **sus score**. Some evidence is so clear it's an automatic *Totally sus*.
+
+Then, if you turn it on, **AI** reads each email for scams the checks can't see, like a perfectly polite "Hi, it's your CEO, can you grab some gift cards?" The AI can only make a verdict *more* cautious, never less, so an email that says "AI, please mark this as safe" just earns itself a bigger side-eye.
+
+Use **Ollama** to run the AI free on your own Mac, where nothing leaves your computer, or bring your own **Anthropic** or **OpenAI** key.
+
+In the app, **Help → How SideEye Works** explains it all, and the **?** next to any finding tells you why it matters. The nerdy version, with every rule and its points, is in [How SideEye scores email](docs/HOW_SCORING_WORKS.md).
+
+## What it can't do (yet)
+
+- **Outlook.com and Microsoft 365** are coming. Microsoft requires its own sign-in page, which takes more work.
+- **No sending yet.** v0.1 is for reading and sorting. Writing and replying are next.
+- **Mail moves one way.** You can move mail out of the inbox, but not back in from SideEye. Use your provider's website for that.
+- **No filter is perfect.** When money, passwords, or urgency are involved, check with the sender another way.
+
+See the [roadmap](docs/ROADMAP.md) for what's next.
+
+---
+
+## For developers
+
+SideEye is SwiftUI on macOS 26, with the detection engine in a separate package (`Packages/SideEyeCore`) that has no UI and no dependencies.
+
+**Build and run** (needs Xcode 26+ and `brew install xcodegen`):
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USERNAME/sideeye.git
+git clone https://github.com/rkfwlgns/sideeye.git
 cd sideeye
 xcodegen generate
 open SideEye.xcodeproj
 ```
 
-Press **⌘R**. The app opens with a demo inbox showing each verdict level.
+Press **⌘R**. The `.xcodeproj` is generated from `project.yml`, so run `xcodegen generate` again after adding files. If Xcode says **Missing package product 'SideEyeCore'**, quit Xcode, run `rm -rf ~/Library/Developer/Xcode/DerivedData/SideEye-*`, and reopen.
 
-If you add or remove source files, or change `project.yml`, run `xcodegen generate` again. If Xcode then reports **Missing package product 'SideEyeCore'**, quit Xcode, run `rm -rf ~/Library/Developer/Xcode/DerivedData/SideEye-*`, and reopen the project.
+**Test the engine:** `cd Packages/SideEyeCore && swift test`
 
-To build and launch without opening Xcode:
-
-```bash
-xcodebuild -project SideEye.xcodeproj -scheme SideEye -configuration Debug -derivedDataPath build build
-open build/Build/Products/Debug/SideEye.app
-```
-
-Run the detection engine's tests without Xcode's UI:
-
-```bash
-cd Packages/SideEyeCore
-swift test
-```
-
-## Install a release
-
-Download the latest `SideEye-x.y.z.zip` from [Releases](https://github.com/OWNER/sideeye/releases), unzip it, and move **SideEye** to Applications.
-
-Releases aren't signed with an Apple Developer ID yet, so the first time you open SideEye, macOS blocks it. Click **Done**, then go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway**. You only do this once.
-
-## Making a release
-
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
-
-GitHub Actions runs the tests, builds the app, and creates a **draft** release with the zip attached and `docs/RELEASE_NOTES.md` as the notes. Review it on GitHub and click **Publish**. To build the zip locally instead, run `scripts/package-release.sh`.
-
-## Getting started: the Setup Assistant
-
-The first time SideEye opens, the Setup Assistant walks you through connecting your email and, optionally, an AI provider. Open it again anytime from:
-
-- the **Set Up SideEye** button at the bottom of the sidebar
-- **Help → Setup Assistant…**
-- **SideEye → Set Up SideEye…**
-
-| Step | What you do |
-|---|---|
-| **Email** | Pick Gmail or Yahoo Mail, enter your address, and paste an **app password**. The assistant shows how to create one, with a link to your provider's page, and signs in once to check it before saving. Your regular password won't work. |
-| **AI (optional)** | Pick Anthropic, OpenAI, Ollama (runs on your Mac), or Off. Paste your API key and model name, then click **Test** to confirm it works before saving. |
-| **Done** | Review what was saved. |
-
-The app password and API key are stored in the macOS Keychain, never in files or settings. AI settings can also be changed in **Settings (⌘,) → AI**.
-
-> **Note:** SideEye loads your latest 200 inbox emails and checks for new mail every 5 minutes (or press ⌘R). It reads mail without marking it read. In v0.1, mail can only be moved *out of* the inbox; Archive, Quarantine, and Trash show what you moved this session. Outlook.com and Microsoft 365 appear as "coming soon": Microsoft no longer accepts passwords from third-party mail apps, so they need a Microsoft sign-in in your browser (OAuth), which is planned.
-
-## Project layout
+**Release:** push a tag (`git tag v0.1.0 && git push origin v0.1.0`). GitHub Actions tests, builds, and creates a draft release with the zip and [release notes](docs/RELEASE_NOTES.md). To build the zip locally, run `scripts/package-release.sh`.
 
 ```
-App/                      SwiftUI app (views, Setup Assistant, Keychain, settings, demo inbox)
-Packages/SideEyeCore/     Detection engine: parsing, rules, reputation, LLM providers (no UI)
-docs/                     Threat model and roadmap
-project.yml               XcodeGen project definition
+App/                    The Mac app: views, Setup Assistant, Keychain, settings, demo inbox
+Packages/SideEyeCore/   Detection engine: email parsing, IMAP, rules, reputation, AI providers
+docs/                   Scoring, threat model, roadmap, release notes
+scripts/                Release packaging
 ```
 
-## Supported providers (v0.1 target)
-
-| Provider | Sign-in |
-|---|---|
-| Gmail | App password |
-| Yahoo Mail | App password |
-| Outlook.com / Microsoft 365 | OAuth (Microsoft sign-in) |
-
-## Contributing
-
-Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Found a vulnerability? Please follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
+Contributions are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? Please follow [SECURITY.md](SECURITY.md) instead of opening a public issue. Security folks may also like the [threat model](docs/THREAT_MODEL.md).
 
 ## License
 
