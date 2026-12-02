@@ -21,87 +21,247 @@ extension SusLevel {
 }
 
 struct SusBadge: View {
+    @Environment(\.personality) private var personality
     let level: SusLevel
 
     var body: some View {
-        Label(level.label, systemImage: level == .notSus ? "eye" : "eye.trianglebadge.exclamationmark")
-            .font(.caption.weight(.semibold))
+        let label = Label(level.label, systemImage: level == .notSus ? "eye" : "eye.trianglebadge.exclamationmark")
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .foregroundStyle(level.color)
-            .background(level.color.opacity(0.15), in: Capsule())
             .accessibilityLabel("Verdict: \(level.label)")
+        if personality.isFun {
+            label
+                .font(.system(.caption, design: .rounded, weight: .heavy))
+                .foregroundStyle(level.color.mix(with: .black, by: 0.25))
+                .background(Capsule().fill(level.color.mix(with: .white, by: 0.7)))
+                .overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 1.5))
+                .background(Capsule().fill(Theme.ink).offset(x: 1.5, y: 1.5))
+        } else {
+            label
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(level.color)
+                .background(level.color.opacity(0.15), in: Capsule())
+        }
     }
 }
 
-/// SideEye's mascot: one eye whose mood follows the verdict.
-/// Relaxed when it's fine, a narrowed side-eye when it's kinda sus, wide and alarmed when it's totally sus.
+/// A folder count pill for the sidebar, tinted for the sus folders.
+struct CountPill: View {
+    let count: Int
+    var tint: Color = .secondary
+
+    var body: some View {
+        Text("\(count)")
+            .font(.system(.caption, design: .rounded, weight: .heavy))
+            .monospacedDigit()
+            .padding(.horizontal, 7)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(tint.mix(with: .white, by: 0.75)))
+            .overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 1.2))
+            .foregroundStyle(.black.opacity(0.8))
+    }
+}
+
+/// SideEye's mascot: a pair of eyes with eyebrows that act out the verdict.
+/// - Not sus: relaxed, the occasional blink.
+/// - Kinda sus: a slow, deliberate glance sideways at the email, one brow raised.
+/// - Totally sus: a wide-eyed double-take, then a narrowed glare, then an awkward look away and back.
+/// With `animated` off (Professional mode) or Reduce Motion on, it holds a still pose.
 struct SideEyeMascot: View {
+    enum Behavior { case verdict, watching }
+
     let level: SusLevel
-    @State private var jitter = false
+    var behavior: Behavior = .verdict
+    var animated = true
 
-    private var lidCover: CGFloat {
-        switch level {
-        case .notSus: 0.28
-        case .kindaSus: 0.52
-        case .totallySus: 0.0
-        }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pose = Pose.calm
+
+    struct Brow: Equatable {
+        /// Degrees; positive turns clockwise.
+        var angle: Double = 0
+        /// -1 (lowered) ... 1 (raised)
+        var lift: CGFloat = 0
     }
 
-    private var pupilOffset: CGFloat {
-        switch level {
-        case .notSus: 0
-        case .kindaSus: 0.2
-        case .totallySus: 0
+    struct Pose: Equatable {
+        /// -1 (looking left) ... 1 (looking right, toward the email)
+        var gaze: CGFloat = 0
+        /// How much of the eye the upper and lower lids cover, 0 ... 1.
+        var upperLid: CGFloat = 0
+        var lowerLid: CGFloat = 0
+        var leftBrow = Brow()
+        var rightBrow = Brow()
+        /// Head tilt in degrees.
+        var tilt: Double = 0
+        /// Happy cheeks: curved lower lids, 0 ... 1.
+        var cheek: CGFloat = 0
+
+        static let calm = Pose(leftBrow: Brow(angle: -6, lift: 0.7), rightBrow: Brow(angle: 4, lift: 0.7),
+                               tilt: 2, cheek: 0.42)
+        static let sideEye = Pose(gaze: 0.75, upperLid: 0.4, lowerLid: 0.08,
+                                  leftBrow: Brow(angle: -10, lift: 0.6), rightBrow: Brow(angle: 6, lift: -0.2), tilt: -2)
+        static let glare = Pose(gaze: 0.8, upperLid: 0.42, lowerLid: 0.16,
+                                leftBrow: Brow(angle: 14, lift: -0.6), rightBrow: Brow(angle: -8, lift: -0.6), tilt: -4)
+        static let wide = Pose(gaze: 0, upperLid: 0, lowerLid: 0,
+                               leftBrow: Brow(lift: 1), rightBrow: Brow(lift: 1))
+        static let lookAway = Pose(gaze: -0.85, upperLid: 0.28, lowerLid: 0.04,
+                                   leftBrow: Brow(angle: -4, lift: 0.3), rightBrow: Brow(angle: 4, lift: 0.3), tilt: 3)
+
+        static func resting(_ level: SusLevel) -> Pose {
+            switch level {
+            case .notSus: .calm
+            case .kindaSus: .sideEye
+            case .totallySus: .glare
+            }
         }
     }
-
-    private var irisScale: CGFloat { level == .totallySus ? 0.30 : 0.36 }
-    private var pupilScale: CGFloat { level == .totallySus ? 0.08 : 0.15 }
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
-            let h = geo.size.height
-            ZStack {
-                EyeShape().fill(.white)
-                Circle()
-                    .fill(level.color.gradient)
-                    .frame(width: w * irisScale, height: w * irisScale)
-                    .overlay(Circle().fill(.black).frame(width: w * pupilScale, height: w * pupilScale))
-                    .overlay(alignment: .topLeading) {
-                        Circle().fill(.white.opacity(0.85))
-                            .frame(width: w * 0.05, height: w * 0.05)
-                            .offset(x: w * 0.07, y: w * 0.06)
-                    }
-                    .offset(x: pupilOffset * w)
-                Rectangle()
-                    .fill(Color(nsColor: .windowBackgroundColor))
-                    .frame(height: h * lidCover)
-                    .frame(maxHeight: .infinity, alignment: .top)
+            let eyeW = w * 0.44
+            let eyeH = eyeW * 1.45
+            let browH = w * 0.24
+            ZStack(alignment: .topLeading) {
+                // Back eye, then the slightly larger front eye overlapping it.
+                eye(width: eyeW, height: eyeH, browHeight: browH, brow: pose.leftBrow, browArc: -1)
+                    .offset(x: w * 0.08, y: eyeH * 0.06)
+                eye(width: eyeW * 1.08, height: eyeH * 1.08, browHeight: browH, brow: pose.rightBrow, browArc: 1)
+                    .offset(x: w * 0.44)
             }
-            .clipShape(EyeShape())
-            .overlay(EyeShape().stroke(.primary.opacity(0.75), lineWidth: max(2, w * 0.035)))
-            .overlay(alignment: .top) {
-                // The lid's edge, so the narrowed eye reads as a "side-eye".
-                if lidCover > 0 {
-                    Capsule()
-                        .fill(.primary.opacity(0.75))
-                        .frame(width: w * 0.78, height: max(2, w * 0.03))
-                        .offset(y: h * lidCover - 1)
+            .frame(width: w, height: geo.size.height, alignment: .topLeading)
+            // The head turns slightly away from where the eyes look. That's the side-eye.
+            .offset(x: -pose.gaze * w * 0.03)
+            .rotationEffect(.degrees(pose.tilt))
+        }
+        .aspectRatio(1.05, contentMode: .fit)
+        .task(id: "\(level)-\(behavior)-\(animated && !reduceMotion)") { await perform() }
+        .accessibilityHidden(true)
+    }
+
+    private func eye(width: CGFloat, height: CGFloat, browHeight: CGFloat, brow: Brow, browArc: CGFloat) -> some View {
+        let line = max(1.5, width * 0.055)
+        let pupil = width * 0.42
+        return VStack(spacing: 0) {
+            BrowArc()
+                .stroke(.primary.opacity(0.9), style: StrokeStyle(lineWidth: max(1.5, width * 0.06), lineCap: .round))
+                .frame(width: width * 0.9, height: browHeight * 0.4)
+                .rotationEffect(.degrees(brow.angle))
+                .offset(y: browHeight * 0.25 - brow.lift * browHeight * 0.3)
+                .frame(height: browHeight)
+
+            ZStack {
+                Ellipse().fill(.white)
+                Circle()
+                    .fill(.black)
+                    .frame(width: pupil, height: pupil)
+                    .overlay(alignment: .topTrailing) {
+                        Circle().fill(.white)
+                            .frame(width: pupil * 0.3, height: pupil * 0.3)
+                            .offset(x: -pupil * 0.12, y: pupil * 0.14)
+                    }
+                    .offset(x: pose.gaze * width * 0.3, y: height * (0.08 - pose.cheek * 0.45))
+                // Lids: flat cuts across the oval, so a squint reads at a glance.
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color(white: 0.88)).frame(height: height * pose.upperLid)
+                    Rectangle().fill(.black).frame(height: pose.upperLid > 0.02 ? line : 0)
+                    Spacer(minLength: 0)
+                    Rectangle().fill(.black.opacity(0.6)).frame(height: pose.lowerLid > 0.02 ? line * 0.8 : 0)
+                    Rectangle().fill(Color(white: 0.88)).frame(height: height * pose.lowerLid)
+                }
+                // Cheeks: a big circle rising from below gives a curved, smiling lower lid.
+                Circle()
+                    .fill(Color(white: 0.88))
+                    .overlay(Circle().stroke(.black, lineWidth: line))
+                    .frame(width: width * 1.6, height: width * 1.6)
+                    .offset(y: height * 0.5 + width * 0.8 - height * pose.cheek)
+                    .opacity(pose.cheek > 0.01 ? 1 : 0)
+            }
+            .frame(width: width, height: height)
+            .clipShape(Ellipse())
+            .overlay(Ellipse().stroke(.black, lineWidth: line))
+            // The verdict color, as a soft glow behind the eye.
+            .background(Ellipse().fill(.white).shadow(color: level.color.opacity(0.8), radius: width * 0.1))
+        }
+    }
+
+    // MARK: - Choreography
+
+    private func set(_ new: Pose, _ animation: Animation) { withAnimation(animation) { pose = new } }
+
+    private func pause(_ seconds: Double) async throws { try await Task.sleep(for: .seconds(seconds)) }
+
+    private func blink() async throws {
+        let open = pose
+        var shut = open
+        shut.upperLid = 1
+        set(shut, .easeIn(duration: 0.07))
+        try await pause(0.11)
+        set(open, .easeOut(duration: 0.12))
+    }
+
+    private func perform() async {
+        let resting: Pose = behavior == .watching ? .calm : .resting(level)
+        guard animated, !reduceMotion else {
+            set(resting, .spring(duration: 0.4))
+            return
+        }
+        do {
+            switch (behavior, level) {
+            case (.watching, _):
+                set(.calm, .spring(duration: 0.4))
+                while true {
+                    try await pause(1.6)
+                    set(Pose(gaze: 0.8, upperLid: 0.3), .easeInOut(duration: 0.7))
+                    try await pause(1.4)
+                    try await blink()
+                    set(Pose(gaze: -0.8, upperLid: 0.3), .easeInOut(duration: 0.9))
+                    try await pause(1.4)
+                    set(.calm, .easeInOut(duration: 0.6))
+                }
+
+            case (.verdict, .notSus):
+                set(.calm, .spring(duration: 0.5))
+                while true {
+                    try await pause(.random(in: 2.5...5))
+                    try await blink()
+                }
+
+            case (.verdict, .kindaSus):
+                set(.calm, .spring(duration: 0.3))
+                try await pause(0.5)
+                while true {
+                    // The slow, unimpressed glance over at the email.
+                    set(.sideEye, .easeInOut(duration: 1.1))
+                    try await pause(2.6)
+                    try await blink()
+                    try await pause(0.8)
+                    var settle = Pose.sideEye
+                    settle.gaze = 0.15
+                    set(settle, .easeInOut(duration: 0.7))
+                    try await pause(1.6)
+                }
+
+            case (.verdict, .totallySus):
+                // Double-take: wide eyes, then snap into a glare.
+                set(.wide, .spring(duration: 0.25, bounce: 0.5))
+                try await pause(0.55)
+                set(.glare, .spring(duration: 0.3, bounce: 0.3))
+                while true {
+                    try await pause(2.4)
+                    // The awkward look away…
+                    set(.lookAway, .easeInOut(duration: 0.35))
+                    try await pause(1.0)
+                    // …and the slow look back.
+                    set(.glare, .easeInOut(duration: 0.9))
+                    try await pause(1.8)
+                    try await blink()
                 }
             }
+        } catch {
+            // Cancelled: the verdict changed or the view went away.
         }
-        .aspectRatio(1.9, contentMode: .fit)
-        .rotationEffect(.degrees(level == .totallySus && jitter ? 2.5 : 0))
-        .scaleEffect(level == .totallySus ? 1.06 : 1)
-        .animation(.spring(duration: 0.45, bounce: 0.35), value: level)
-        .onChange(of: level, initial: true) { _, newLevel in
-            jitter = false
-            guard newLevel == .totallySus else { return }
-            withAnimation(.easeInOut(duration: 0.09).repeatCount(6, autoreverses: true)) { jitter = true }
-        }
-        .accessibilityHidden(true)
     }
 }
 
@@ -120,25 +280,29 @@ struct EyeShape: Shape {
 
 /// The big verdict card at the top of a message.
 struct SusMeterCard: View {
+    @Environment(\.personality) private var personality
     let verdict: Verdict?
     let scanning: Bool
     let aiConfigured: Bool
+    /// Picks which one-liner this email gets, so it doesn't change between visits.
+    let seed: String
     var onRescan: () -> Void
 
     var body: some View {
         let level = verdict?.level ?? .notSus
-        HStack(alignment: .center, spacing: 20) {
-            SideEyeMascot(level: level)
-                .frame(width: 130)
+        HStack(alignment: .center, spacing: 14) {
+            SideEyeMascot(level: level, animated: personality.isFun)
+                .frame(width: 64)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text(verdict == nil ? "Checking…" : level.label)
-                        .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                    Text(verdict == nil ? personality.scanningLabel : level.label)
+                        .font(.system(.title, design: .rounded, weight: .heavy))
                         .foregroundStyle(level.color)
+                        .contentTransition(.numericText())
                     if scanning { ProgressView().controlSize(.small) }
                 }
-                Text(verdict?.llm?.summary ?? level.tagline)
+                Text(verdict?.llm?.summary ?? personality.tagline(for: level, seed: seed))
                     .font(.headline)
 
                 SusScoreBar(score: verdict?.score ?? 0, color: level.color)
@@ -146,25 +310,26 @@ struct SusMeterCard: View {
 
                 HStack(spacing: 12) {
                     if let verdict {
-                        Text("Score \(verdict.score)/100")
+                        Text("Sus score \(verdict.score)/100")
                         if let llm = verdict.llm {
                             Text("AI: \(llm.classification.rawValue) (\(Int(llm.confidence * 100))%)")
                         } else if !aiConfigured {
-                            Text("Rules only. Add an AI provider in Settings for deeper checks.")
+                            Text(personality.noAIHint)
                         }
                     }
                     Spacer()
-                    Button("Rescan", systemImage: "arrow.clockwise", action: onRescan)
-                        .buttonStyle(.borderless)
+                    Button(personality.isFun ? "Look again" : "Rescan", systemImage: "arrow.clockwise", action: onRescan)
+                        .buttonStyle(BouncyButtonStyle())
                         .disabled(scanning)
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
         }
-        .padding(18)
-        .background(level.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(level.color.opacity(0.3)))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .stickerCard(tint: level.color, corner: 18)
+        .animation(.spring(duration: 0.4), value: level)
     }
 }
 
@@ -221,5 +386,16 @@ struct FindingRow: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// A thin arched eyebrow.
+struct BrowArc: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.maxY * 0.7),
+                          control: CGPoint(x: rect.midX, y: rect.minY - rect.height * 0.6))
+        return path
     }
 }

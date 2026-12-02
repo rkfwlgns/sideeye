@@ -10,11 +10,13 @@
 - [x] SwiftUI shell: inbox, sus badges, verdict card with mascot, "why it's sus", safe HTML viewer, link confirmation
 - [x] Settings with Keychain-backed keys
 - [x] Demo inbox
-- [ ] **IMAP service** with `swift-nio-imap`: TLS, `EXAMINE`/`BODY.PEEK`, UID FETCH, IDLE
+- [x] **IMAP service**: small built-in client on Network.framework (TLS, `BODY.PEEK`, LOGIN, FETCH, UID STORE/MOVE), parser tests, 5-minute refresh
+- [ ] IMAP IDLE for instant new mail
+- [ ] Browse Archive/Quarantine/Trash on the server, and move mail back to the inbox
 - [x] Setup Assistant: first-run guided setup for email (Gmail, Yahoo app passwords) and AI provider, with key test; opens from the sidebar and Help menu
-- [ ] Account setup: verify Gmail and Yahoo credentials with a live IMAP connection test
+- [x] Account setup: verify Gmail and Yahoo credentials with a live IMAP connection test
 - [ ] Outlook.com / Microsoft 365 OAuth (Entra public client, system browser sign-in, XOAUTH2)
-- [ ] Inbox actions over IMAP: read/unread, flag, archive, move, delete to Trash, Quarantine folder
+- [x] Inbox actions over IMAP: read/unread, flag, archive, move, delete to Trash, Quarantine folder (created on first use)
 - [ ] Local cache (SQLite + full-text search) and search over it
 - [ ] Automatic threat feed refresh every few hours
 - [ ] Unit tests for the app layer; CI with GitHub Actions (`swift test` on macOS runners)

@@ -6,6 +6,8 @@ import SideEyeCore
 struct SetupAssistantView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.personality) private var personality
+    @AppStorage(Personality.storageKey) private var personalityRaw = Personality.sideEye.rawValue
 
     enum Step: Int, CaseIterable {
         case welcome, email, ai, done
@@ -28,6 +30,7 @@ struct SetupAssistantView: View {
     @State private var appPassword = ""
     @State private var emailSkipped = false
     @State private var emailError: String?
+    @State private var testingConnection = false
 
     // AI drafts (committed to settings and the Keychain on Continue)
     @State private var aiKind: LLMProviderKind = .none
@@ -74,18 +77,25 @@ struct SetupAssistantView: View {
 
     private var welcomeStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "eye.circle.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.tint)
-            Text("Let's set up SideEye")
-                .font(.largeTitle.bold())
-            Text("Two quick steps:")
+            SideEyeMascot(level: .kindaSus, animated: personality.isFun)
+                .frame(width: 88)
+            Text(personality.isFun ? "Let's get you some side-eye" : "Let's set up SideEye")
+                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+            Text(personality.isFun
+                 ? "SideEye looks at every email so you don't have to squint. Two quick steps:"
+                 : "Two quick steps:")
             Label("Connect your email account", systemImage: "envelope")
             Label("Optionally, add an AI provider to catch scams written in plain language", systemImage: "sparkles")
             Text("Passwords and API keys are stored in your Mac's Keychain. SideEye has no server, and nothing is sent anywhere until you turn it on.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .padding(.top, 8)
+
+            Toggle("Keep it professional (plain wording, still mascot). Good for work Macs.", isOn: Binding(
+                get: { personalityRaw == Personality.professional.rawValue },
+                set: { personalityRaw = ($0 ? Personality.professional : .sideEye).rawValue }))
+                .toggleStyle(.checkbox)
+                .padding(.top, 4)
         }
     }
 
@@ -117,7 +127,14 @@ struct SetupAssistantView: View {
                     .foregroundStyle(.red)
             }
 
-            Label("SideEye can't download real mail yet, so you'll keep seeing the demo inbox. Your account is saved and will connect once mail support lands.",
+            if testingConnection {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Signing in to \(preset.displayName)…")
+                }
+            }
+
+            Label("SideEye reads mail without marking it read, and only changes things when you click Archive, Flag, Quarantine, or Delete.",
                   systemImage: "info.circle")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -187,10 +204,10 @@ struct SetupAssistantView: View {
 
     private var doneStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.green)
-            Text("You're all set").font(.largeTitle.bold())
+            SideEyeMascot(level: .notSus, behavior: .watching, animated: personality.isFun)
+                .frame(width: 88)
+            Text(personality.isFun ? "Eyes open. You're all set." : "You're all set")
+                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
 
             if let account = model.account {
                 Label("\(account.emailAddress) (\(account.preset.displayName))", systemImage: "envelope")
@@ -222,8 +239,9 @@ struct SetupAssistantView: View {
             if step == .email {
                 Button("Skip") { emailSkipped = true; emailError = nil; go(1) }
             }
-            Button(step == .done ? "Start Using SideEye" : "Continue") { advance() }
+            Button(step == .done ? (personality.isFun ? "Start Side-Eyeing" : "Start Using SideEye") : "Continue") { advance() }
                 .keyboardShortcut(.defaultAction)
+                .disabled(testingConnection)
                 .buttonStyle(.borderedProminent)
         }
     }
@@ -237,7 +255,9 @@ struct SetupAssistantView: View {
         case .welcome:
             go(1)
         case .email:
-            if saveEmail() { emailSkipped = false; go(1) }
+            Task {
+                if await saveEmail() { emailSkipped = false; go(1) }
+            }
         case .ai:
             if saveAI() { go(1) }
         case .done:
@@ -247,7 +267,7 @@ struct SetupAssistantView: View {
 
     // MARK: - Saving
 
-    private func saveEmail() -> Bool {
+    private func saveEmail() async -> Bool {
         let address = emailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         // Google shows app passwords in groups of four separated by spaces; the spaces aren't part of it.
         let password = appPassword.filter { !$0.isWhitespace }
@@ -271,6 +291,19 @@ struct SetupAssistantView: View {
             emailError = "Paste the app password from \(preset.displayName)."
             return false
         }
+
+        // Sign in once before saving, so a typo shows up here instead of as an empty inbox.
+        let passwordToTest = password.isEmpty ? KeychainStore.get(AccountStore.passwordKeychainAccount(for: account)) ?? "" : password
+        testingConnection = true
+        emailError = nil
+        defer { testingConnection = false }
+        do {
+            try await IMAPMailService.testConnection(account: account, password: passwordToTest)
+        } catch {
+            emailError = error.localizedDescription
+            return false
+        }
+
         do {
             try model.saveAccount(account, password: password)
             appPassword = ""
