@@ -1,0 +1,28 @@
+name: Release
+
+# Push a tag like v0.1.0 to build an unsigned (ad hoc) app and attach it to a draft GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        working-directory: Packages/SideEyeCore
+        run: swift test
+      - name: Package
+        run: |
+          brew install xcodegen
+          scripts/package-release.sh
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/SideEye-*.zip \
+            --draft --title "SideEye $GITHUB_REF_NAME" --notes-file docs/RELEASE_NOTES.md
