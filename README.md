@@ -18,7 +18,7 @@ Every verdict comes with **the receipts**: plain-language reasons like *"It show
 
 You need a Mac with **macOS 26 Tahoe** or later, and a **Gmail** or **Yahoo Mail** account.
 
-1. **Download** `SideEye-0.1.0.zip` from [Releases](https://github.com/rkfwlgns/sideeye/releases), unzip it, and drag **SideEye** into Applications.
+1. **Download** `SideEye-0.1.0.dmg` from [Releases](https://github.com/rkfwlgns/sideeye/releases), open it, and drag **SideEye** onto the **Applications** folder.
 2. **Open it.** macOS will say it can't check the app for malware, because SideEye isn't registered with Apple yet (that costs $99 a year, and it's on the list). Click **Done**, open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once.
 3. **Follow the Setup Assistant.** It shows you how to get an *app password* from Google or Yahoo (a separate password just for SideEye that you can cancel anytime), checks that it works, and loads your inbox.
 
@@ -80,7 +80,7 @@ Press **⌘R**. The `.xcodeproj` is generated from `project.yml`, so run `xcodeg
 
 **Test the engine:** `cd Packages/SideEyeCore && swift test`
 
-**Release:** push a tag (`git tag v0.1.0 && git push origin v0.1.0`). GitHub Actions tests, builds, and creates a draft release with the zip and [release notes](docs/RELEASE_NOTES.md). To build the zip locally, run `scripts/package-release.sh`.
+**Release:** push a tag (`git tag v0.1.0 && git push origin v0.1.0`). GitHub Actions tests, builds, and creates a draft release with the `.dmg`, a `.zip`, and the [release notes](docs/RELEASE_NOTES.md). To build them locally, run `bash scripts/package-release.sh` (output goes to `build/`).
 
 ```
 App/                    The Mac app: views, Setup Assistant, Keychain, settings, demo inbox

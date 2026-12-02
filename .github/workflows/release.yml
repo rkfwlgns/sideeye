@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.1.0 to build an unsigned (ad hoc) app and attach it to a draft GitHub Release.
+# Push a tag like v0.1.0 to build an unsigned (ad hoc) app and attach the .dmg and .zip to a draft GitHub Release.
 on:
   push:
     tags: ["v*"]
@@ -19,10 +19,10 @@ jobs:
       - name: Package
         run: |
           brew install xcodegen
-          scripts/package-release.sh
+          bash scripts/package-release.sh
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/SideEye-*.zip \
+          gh release create "$GITHUB_REF_NAME" build/SideEye-*.dmg build/SideEye-*.zip \
             --draft --title "SideEye $GITHUB_REF_NAME" --notes-file docs/RELEASE_NOTES.md
