@@ -124,8 +124,20 @@ public struct EmailMessage: Codable, Sendable, Hashable, Identifiable {
 
     /// Best plain-text representation of the body, used for previews and the LLM prompt.
     public var readableBody: String {
-        if let textBody, !textBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return textBody }
-        if let htmlBody { return HTMLText.plainText(from: htmlBody) }
-        return ""
+        let text: String
+        if let textBody, !textBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // Some senders stuff HTML or entities like &zwnj; into the "plain text" version too.
+            text = textBody.range(of: #"<(html|head|body|div|table|link|style|meta|p|br|span)\b"#,
+                                  options: [.regularExpression, .caseInsensitive]) != nil
+                ? HTMLText.plainText(from: textBody)
+                : HTMLText.decodeEntities(textBody)
+        } else if let htmlBody {
+            text = HTMLText.plainText(from: htmlBody)
+        } else {
+            return ""
+        }
+        // Drop invisible padding characters marketers use to pad inbox previews.
+        let invisible: Set<Unicode.Scalar> = ["\u{200B}", "\u{200C}", "\u{200D}", "\u{2060}", "\u{FEFF}", "\u{034F}", "\u{00AD}"]
+        return String(String.UnicodeScalarView(text.unicodeScalars.filter { !invisible.contains($0) }))
     }
 }

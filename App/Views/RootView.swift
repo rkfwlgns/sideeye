@@ -17,6 +17,7 @@ struct RootView: View {
         } detail: {
             if let item = model.selectedItem {
                 MessageDetailView(item: item)
+                    .id(item.id) // Fresh view state per email, so each one opens in the Formatted view.
             } else {
                 VStack(spacing: 14) {
                     SideEyeMascot(level: .notSus, behavior: .watching, animated: personality.isFun)
