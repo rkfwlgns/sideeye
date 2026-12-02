@@ -122,11 +122,6 @@ public struct EmailMessage: Codable, Sendable, Hashable, Identifiable {
         self.authResults = authResults
     }
 
-    /// All values for a header name, in order, case-insensitive.
-    public func headerValues(_ name: String) -> [String] {
-        headers.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }.map(\.value)
-    }
-
     /// Best plain-text representation of the body, used for previews and the LLM prompt.
     public var readableBody: String {
         if let textBody, !textBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return textBody }

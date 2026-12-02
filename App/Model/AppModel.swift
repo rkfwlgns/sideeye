@@ -2,6 +2,10 @@ import Foundation
 import Observation
 import SideEyeCore
 
+// The app's brain. Loads mail from the account (or the demo inbox), gives every message an
+// instant verdict from the local rules, then upgrades it with reputation and AI checks in the
+// background. Inbox actions update the screen first and undo themselves if the server refuses.
+
 @Observable
 @MainActor
 final class AppModel {

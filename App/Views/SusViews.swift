@@ -265,22 +265,10 @@ struct SideEyeMascot: View {
     }
 }
 
-struct EyeShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.midY),
-                          control: CGPoint(x: rect.midX, y: rect.minY - rect.height * 0.45))
-        path.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.midY),
-                          control: CGPoint(x: rect.midX, y: rect.maxY + rect.height * 0.45))
-        path.closeSubpath()
-        return path
-    }
-}
-
 /// The big verdict card at the top of a message.
 struct SusMeterCard: View {
     @Environment(\.personality) private var personality
+    @Environment(\.openWindow) private var openWindow
     let verdict: Verdict?
     let scanning: Bool
     let aiConfigured: Bool
@@ -299,7 +287,6 @@ struct SusMeterCard: View {
                     Text(verdict == nil ? personality.scanningLabel : level.label)
                         .font(.system(.title, design: .rounded, weight: .heavy))
                         .foregroundStyle(level.color)
-                        .contentTransition(.numericText())
                     if scanning { ProgressView().controlSize(.small) }
                 }
                 Text(verdict?.llm?.summary ?? personality.tagline(for: level, seed: seed))
@@ -318,6 +305,8 @@ struct SusMeterCard: View {
                         }
                     }
                     Spacer()
+                    Button("How is this scored?") { openWindow(id: HowItWorksView.windowID) }
+                        .buttonStyle(.link)
                     Button(personality.isFun ? "Look again" : "Rescan", systemImage: "arrow.clockwise", action: onRescan)
                         .buttonStyle(BouncyButtonStyle())
                         .disabled(scanning)
@@ -352,6 +341,32 @@ struct SusScoreBar: View {
 
 struct FindingRow: View {
     let finding: Finding
+    @State private var showingHelp = false
+
+    /// Why this kind of finding matters, in plain language.
+    static func explanation(for id: String) -> String? {
+        let prefixes: [(String, String)] = [
+            ("auth.", "Email services check that a message really comes from the company in the From line. Scammers who fake a sender usually fail these checks. Real companies rarely do."),
+            ("sender.reply_to", "Scammers often fake the From line but quietly send your replies to their own inbox."),
+            ("sender.display_name", "Anyone can type any name or address as their display name. What matters is the real address it was sent from."),
+            ("sender.brand", "Anyone can call themselves \"PayPal\" or \"Apple Support\". Real companies send from their own domain."),
+            ("sender.lookalike", "Scammers register addresses that look right at a glance, like paypa1.com instead of paypal.com."),
+            ("sender.missing", "Every legitimate email has a sender. A missing one usually means the message was tampered with."),
+            ("link.dangerous", "This kind of link can run code or open files on your computer instead of a web page."),
+            ("link.text_mismatch", "The words of a link can say anything. SideEye checks where it really goes."),
+            ("link.userinfo", "Everything before an @ in a web address is ignored, so paypal.com@evil.net really opens evil.net."),
+            ("link.lookalike", "The link goes to a site whose name imitates a well-known brand."),
+            ("link.ip", "Real companies link to their website by name, not a string of numbers."),
+            ("link.punycode", "Some letters from other alphabets look identical to English ones, so a fake site can look like the real name."),
+            ("link.shortener", "Short links hide where they go. Often harmless in newsletters, but a favorite way to hide a scam site."),
+            ("attachment.double", "The file is named to look like a document, but it's really a program or web page."),
+            ("attachment.", "Files that can run code or open fake login pages are the most common way malware arrives by email."),
+            ("reputation.", "This link is on a public list of known scam or malware sites."),
+            ("llm.injection", "The email contains hidden instructions aimed at AI assistants, a trick to make AI tools call it safe."),
+            ("llm.", "An AI model read the email for scam tactics like urgency, pressure, or unusual payment requests."),
+        ]
+        return prefixes.first { id.hasPrefix($0.0) }?.1
+    }
 
     private var icon: String {
         switch finding.source {
@@ -384,6 +399,19 @@ struct FindingRow: View {
                 Text(finding.detail).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
+            if let help = Self.explanation(for: finding.id) {
+                Button { showingHelp.toggle() } label: {
+                    Image(systemName: "questionmark.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("What does this mean?")
+                .popover(isPresented: $showingHelp, arrowEdge: .trailing) {
+                    Text(help)
+                        .frame(width: 280, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(14)
+                }
+            }
         }
         .padding(.vertical, 2)
     }

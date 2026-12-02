@@ -1,5 +1,9 @@
 import Foundation
 
+// Optional link reputation checks. Threat feeds (URLhaus, OpenPhish) are downloaded and matched
+// on the Mac, so no email data leaves it. Google Safe Browsing, if enabled, receives link URLs only.
+// A match is a hard hit: the email is Totally sus no matter what else is found.
+
 public protocol ReputationProvider: Sendable {
     var name: String { get }
     func check(_ message: EmailMessage) async throws -> [Finding]

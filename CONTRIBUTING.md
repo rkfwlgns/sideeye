@@ -1,6 +1,6 @@
 # Contributing to SideEye
 
-Thanks for helping people spot sus email.
+Thanks for helping SideEye give scams the side-eye. 👀
 
 ## Getting set up
 
