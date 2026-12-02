@@ -97,6 +97,48 @@ struct DetectionTests {
     }
 }
 
+@Suite("Trust")
+struct TrustTests {
+    private let verified = Finding(id: Finding.verifiedSenderID, source: .sender, severity: .info, title: "", detail: "")
+
+    private func ai(_ c: LLMVerdict.Classification, _ confidence: Double, injection: Bool = false) -> LLMVerdict {
+        LLMVerdict(classification: c, confidence: confidence, summary: "", reasons: [], injectionAttempt: injection)
+    }
+
+    @Test func aiManipulationAloneIsKindaSus() {
+        #expect(ai(.benign, 0.9, injection: true).suggestedLevel == .kindaSus)
+        #expect(ai(.phishing, 0.9, injection: true).suggestedLevel == .totallySus)
+    }
+
+    @Test func verifiedBrandNeedsAVeryConfidentAI() {
+        #expect(SusScorer.verdict(findings: [verified], llm: ai(.phishing, 0.85)).level == .notSus)
+        #expect(SusScorer.verdict(findings: [verified], llm: ai(.phishing, 0.95)).level == .kindaSus)
+        #expect(SusScorer.verdict(findings: [verified], llm: ai(.benign, 0.5, injection: true)).level == .notSus)
+    }
+
+    @Test func verifiedBrandStillLosesToHardEvidence() {
+        let hardHit = Finding(id: "x", source: .link, severity: .critical, title: "", detail: "", isHardHit: true)
+        #expect(SusScorer.verdict(findings: [verified, hardHit], llm: nil).level == .totallySus)
+    }
+
+    @Test func onlyBrandOwnedDomainsAreVerified() {
+        let detector = LookalikeDetector()
+        #expect(detector.brand(owning: "mailer.netflix.com") == "netflix")
+        #expect(detector.brand(owning: "gmail.com") == nil)          // anyone can have a Gmail address
+        #expect(detector.brand(owning: "netflix-billing.com") == nil)
+    }
+
+    @Test func verifiedOnlyWhenDMARCPasses() {
+        let raw = "Authentication-Results: mx.google.com; dmarc=%@ header.from=netflix.com\r\nFrom: Netflix <info@mailer.netflix.com>\r\nSubject: New on Netflix\r\n\r\nHi"
+        let options = MessageParser.Options(trustedAuthServIDs: ["mx.google.com"])
+        for (result, expected) in [("pass", true), ("fail", false)] {
+            let message = MessageParser.parse(raw.replacingOccurrences(of: "%@", with: result), options: options)
+            let ids = SenderRule().evaluate(message, context: RuleContext()).map(\.id)
+            #expect(ids.contains(Finding.verifiedSenderID) == expected)
+        }
+    }
+}
+
 @Suite("LLM safety")
 struct LLMSafetyTests {
     @Test func attackerCannotCloseTheBoundaryTag() {

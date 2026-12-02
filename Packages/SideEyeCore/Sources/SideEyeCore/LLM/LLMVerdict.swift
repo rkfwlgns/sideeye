@@ -42,7 +42,11 @@ public struct LLMVerdict: Codable, Sendable, Hashable {
 
     /// How sus the model thinks this is, on SideEye's three-level scale.
     public var suggestedLevel: SusLevel {
-        if injectionAttempt { return .totallySus }
+        // Text aimed at AI tools is odd, but newsletters and small models trip it too, so on its own it's only Kinda sus.
+        max(injectionAttempt ? .kindaSus : .notSus, classificationLevel)
+    }
+
+    private var classificationLevel: SusLevel {
         switch classification {
         case .benign, .marketing:
             return .notSus
@@ -59,7 +63,7 @@ public struct LLMVerdict: Codable, Sendable, Hashable {
     func asFindings() -> [Finding] {
         var findings: [Finding] = []
         if injectionAttempt {
-            findings.append(Finding(id: "llm.injection_attempt", source: .llm, severity: .high,
+            findings.append(Finding(id: "llm.injection_attempt", source: .llm, severity: .medium,
                                     title: "Tries to manipulate AI tools",
                                     detail: "The email contains hidden instructions aimed at AI assistants. Legit senders don't do that."))
         }

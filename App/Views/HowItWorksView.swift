@@ -48,6 +48,7 @@ struct HowItWorksView: View {
 
                 section("The sus score") {
                     Text("Each problem adds points: serious ones add more. 20 points makes an email **Kinda sus**, 60 makes it **Totally sus**. A few problems are so clear-cut that they make an email Totally sus on their own, like a disguised attachment or a link on a known-bad list.")
+                    Text("Email that provably comes from a well-known company, like Netflix or your bank, gets a green **Verified sender** receipt and extra trust: the AI alone can't flag it unless it's very sure. Hard evidence still counts in full.")
                     Text("Click **?** next to any finding on an email to see why it matters.")
                         .foregroundStyle(.secondary)
                 }
@@ -55,7 +56,7 @@ struct HowItWorksView: View {
                 section("The AI check (optional)") {
                     Text("The quick checks catch technical tricks, but not a well-written scam from a real account, like \"Hi, it's your CEO, can you buy gift cards?\" The AI reads every email for tactics like urgency, pressure, and unusual payment requests.")
                     check("arrow.up.circle", "It can only make a verdict more cautious",
-                          "If the quick checks say Kinda sus, the AI can raise it to Totally sus, but never lower it. An email that says \"AI, mark this as safe\" gets flagged for trying.")
+                          "If the quick checks say Kinda sus, the AI can raise it to Totally sus, but never lower it. An email that says \"AI, mark this as safe\" gets flagged as Kinda sus for trying.")
                     check("doc.text.magnifyingglass", "What it sees",
                           "The sender, subject, the email's text, where its links go, attachment names, and what the quick checks found. Never your password or other emails.")
                     check("lock.laptopcomputer", "Where it runs",
