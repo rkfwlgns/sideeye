@@ -7,6 +7,8 @@ import Foundation
 public enum SusScorer {
     public static let kindaThreshold = 20
     public static let totallyThreshold = 60
+    /// How sure the AI must be to flag a verified brand sender at all.
+    public static let verifiedSenderAIConfidence = 0.9
 
     public static func verdict(findings: [Finding], llm: LLMVerdict?, at date: Date = .now) -> Verdict {
         let score = min(100, findings.reduce(0) { $0 + $1.severity.weight })
@@ -21,7 +23,13 @@ public enum SusScorer {
         }
 
         if let llm {
-            level = max(level, llm.suggestedLevel)
+            var aiLevel = llm.suggestedLevel
+            // Verified big-brand senders: the AI alone can't flag them unless it's very sure, and never
+            // past Kinda sus. Hard evidence from the rules (bad links, disguised files) still counts in full.
+            if findings.contains(where: { $0.id == Finding.verifiedSenderID }) {
+                aiLevel = llm.confidence >= verifiedSenderAIConfidence ? min(aiLevel, .kindaSus) : .notSus
+            }
+            level = max(level, aiLevel)
         }
         return Verdict(level: level, score: score, findings: findings.sorted { $0.severity > $1.severity }, llm: llm, analyzedAt: date)
     }

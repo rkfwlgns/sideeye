@@ -67,6 +67,9 @@ public struct Finding: Codable, Sendable, Hashable, Identifiable {
     /// A hard hit forces the verdict to "Totally sus" no matter what the LLM says.
     public var isHardHit: Bool
 
+    /// Marks mail proven to come from a known brand's own domain. See `SusScorer`.
+    public static let verifiedSenderID = "sender.verified_brand"
+
     public init(id: String, source: FindingSource, severity: Severity, title: String, detail: String, isHardHit: Bool = false) {
         self.id = id
         self.source = source

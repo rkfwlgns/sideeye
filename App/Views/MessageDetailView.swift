@@ -119,7 +119,9 @@ struct MessageDetailView: View {
     private var findings: some View {
         // AI reasons appear only on sus mail; on Not sus mail the card's "AI: …" line is enough.
         let isSus = (verdict?.level ?? .notSus) != .notSus
-        let shown = (verdict?.findings ?? []).filter { $0.severity > .info || ($0.source == .llm && isSus) }
+        let shown = (verdict?.findings ?? []).filter {
+            $0.severity > .info || ($0.source == .llm && isSus) || $0.id == Finding.verifiedSenderID
+        }
         if !shown.isEmpty {
             section(personality.findingsTitle(for: verdict?.level ?? .notSus),
                     systemImage: verdict?.level == .notSus ? "eye" : "eye.trianglebadge.exclamationmark") {

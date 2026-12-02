@@ -101,6 +101,14 @@ public struct SenderRule: DetectionRule {
             }
         }
 
+        // A known brand's own domain that passed DMARC really sent this. That earns trust in SusScorer,
+        // but not immunity: scammers abuse real services too (e.g. fake invoices through PayPal).
+        if message.authResults?.dmarc == .pass, let brand = context.lookalikes.brand(owning: fromDomain) {
+            findings.append(Finding(id: Finding.verifiedSenderID, source: .sender, severity: .info,
+                                    title: "Verified sender",
+                                    detail: "This really came from \(Domains.registrableDomain(fromDomain)) (\(brand.capitalized)). It passed the sender checks."))
+        }
+
         if let match = context.lookalikes.check(host: fromDomain) {
             let dmarcFailed = message.authResults?.dmarc == .fail
             findings.append(Finding(id: "sender.lookalike_domain", source: .sender, severity: .high,

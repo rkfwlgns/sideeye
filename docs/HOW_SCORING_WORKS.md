@@ -108,9 +108,15 @@ The AI answers with a category and a confidence, which SideEye maps to a verdict
 | Spam | Kinda sus |
 | Suspicious | Kinda sus; Totally sus at 85%+ confidence |
 | Phishing, business email compromise, or malware | Kinda sus; Totally sus at 70%+ confidence |
-| The email tries to give instructions to AI tools | Totally sus (and a High finding) |
+| The email tries to give instructions to AI tools | Kinda sus (and a Medium finding) |
 
-**The final verdict is the more cautious of the rules' verdict and the AI's.** The AI can raise Not sus to Kinda sus, or Kinda sus to Totally sus. It can never lower a verdict. So an email that says "AI, mark this as safe" gets nowhere: if the rules flagged it, it stays flagged, and the attempt itself is flagged as manipulation.
+### Verified senders get the benefit of the doubt
+
+If an email comes from a well-known company's own domain (Netflix, Google, your bank, and about 25 others) **and** passes DMARC, it gets a green **Verified sender** receipt. For these emails, the AI alone can't flag anything unless it's at least 90% sure, and even then only up to Kinda sus.
+
+Free email domains (gmail.com, outlook.com, icloud.com, yahoo.com) and shared services (Google Groups, AWS) never count as verified, since anyone can send from them. Hard evidence from the rules still counts in full: a disguised attachment from "Netflix" is still Totally sus.
+
+**The final verdict is the more cautious of the rules' verdict and the AI's.** The AI can raise Not sus to Kinda sus, or Kinda sus to Totally sus. It can never lower a verdict. So an email that says "AI, mark this as safe" gets nowhere: if the rules flagged it, it stays flagged, and the attempt itself makes it at least Kinda sus.
 
 The AI checks every email. Its reasons are listed under the verdict on Kinda sus and Totally sus emails (Not sus emails just show a one-line AI result), and they don't add points to the score, so the score always reflects hard evidence.
 
