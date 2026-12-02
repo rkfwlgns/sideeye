@@ -1,0 +1,20 @@
+name: "🐛 Bug"
+description: Something in the app is broken (not a verdict problem).
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: versions
+    attributes:
+      label: SideEye and macOS versions
+      placeholder: SideEye 0.1.0, macOS 26.1

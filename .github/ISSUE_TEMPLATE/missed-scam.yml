@@ -1,0 +1,36 @@
+name: "🙈 Missed scam"
+description: SideEye gave a scam or phishing email a pass. Help it squint harder.
+title: "[Missed scam] "
+labels: ["missed-scam", "detection"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Before you paste anything, remove your own name, email address, and any tracking codes.** Defang links (`hxxps://evil[.]com`) and never attach live malware.
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: What did SideEye say?
+      options: ["Not sus", "Kinda sus (should be Totally sus)"]
+    validations:
+      required: true
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI setting
+      options: ["Off (quick checks only)", "Ollama", "Anthropic", "OpenAI"]
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What gave it away?
+      description: The trick SideEye missed, e.g. a look-alike domain, a lure in an attached PDF, a reply-to swap.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sanitized headers and body (optional)
+      description: Show Original in Gmail or Yahoo, then paste the relevant headers. Sanitize first!
+      render: text
