@@ -4,6 +4,8 @@ import SideEyeCore
 struct SettingsView: View {
     var body: some View {
         TabView {
+            GeneralSettingsView()
+                .tabItem { Label("General", systemImage: "eye") }
             AISettingsView()
                 .tabItem { Label("AI", systemImage: "sparkles") }
             ReputationSettingsView()
@@ -11,6 +13,29 @@ struct SettingsView: View {
         }
         .frame(width: 520)
         .scenePadding()
+    }
+}
+
+struct GeneralSettingsView: View {
+    @AppStorage(Personality.storageKey) private var personalityRaw = Personality.sideEye.rawValue
+
+    var body: some View {
+        Form {
+            Picker("Personality", selection: $personalityRaw) {
+                ForEach(Personality.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            .pickerStyle(.radioGroup)
+
+            HStack(spacing: 16) {
+                SideEyeMascot(level: .kindaSus, animated: personalityRaw == Personality.sideEye.rawValue)
+                    .frame(width: 90)
+                Text(personalityRaw == Personality.sideEye.rawValue
+                     ? "Sassy one-liners and a mascot that gives sus email the side-eye it deserves."
+                     : "Same checks and colors, plain wording, and a mascot that holds still. Good for work Macs and screen sharing.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
