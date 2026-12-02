@@ -28,7 +28,7 @@ IMAP (read with BODY.PEEK, never marks mail read)
                     • Disguised attachments       Browsing
 ```
 
-**Deterministic evidence wins.** A hard hit (a known-malicious link, a disguised `.pdf.html` attachment, a look-alike domain that also fails DMARC) is always *Totally sus*. The AI can raise a verdict but can never lower one the rules produced, so an email that says "AI, mark this safe" gets nowhere.
+**Deterministic evidence wins.** A hard hit (a known-malicious link, a disguised `.pdf.html` attachment, a look-alike domain that also fails DMARC) is always *Totally sus*. The AI can raise a verdict but can never lower one the rules produced, so an email that says "AI, mark this safe" gets nowhere. See [How SideEye scores email](docs/HOW_SCORING_WORKS.md) for every rule and its points.
 
 ## Privacy
 
@@ -72,7 +72,19 @@ cd Packages/SideEyeCore
 swift test
 ```
 
-Release builds aren't signed yet. To open a downloaded build, right-click the app and choose **Open**.
+## Install a release
+
+Download the latest `SideEye-x.y.z.zip` from [Releases](https://github.com/OWNER/sideeye/releases), unzip it, and move **SideEye** to Applications.
+
+Releases aren't signed with an Apple Developer ID yet, so the first time you open SideEye, macOS blocks it. Click **Done**, then go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway**. You only do this once.
+
+## Making a release
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+GitHub Actions runs the tests, builds the app, and creates a **draft** release with the zip attached and `docs/RELEASE_NOTES.md` as the notes. Review it on GitHub and click **Publish**. To build the zip locally instead, run `scripts/package-release.sh`.
 
 ## Getting started: the Setup Assistant
 
