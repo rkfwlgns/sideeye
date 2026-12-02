@@ -13,7 +13,7 @@ struct MessageDetailView: View {
         var id: String { rawValue }
     }
 
-    @State private var bodyMode: BodyMode = .text
+    @State private var bodyMode: BodyMode = .html
     @State private var pendingLink: URL?
 
     private var message: EmailMessage { item.message }
@@ -117,7 +117,9 @@ struct MessageDetailView: View {
 
     @ViewBuilder
     private var findings: some View {
-        let shown = (verdict?.findings ?? []).filter { $0.severity > .info || $0.source == .llm }
+        // AI reasons appear only on sus mail; on Not sus mail the card's "AI: …" line is enough.
+        let isSus = (verdict?.level ?? .notSus) != .notSus
+        let shown = (verdict?.findings ?? []).filter { $0.severity > .info || ($0.source == .llm && isSus) }
         if !shown.isEmpty {
             section(personality.findingsTitle(for: verdict?.level ?? .notSus),
                     systemImage: verdict?.level == .notSus ? "eye" : "eye.trianglebadge.exclamationmark") {

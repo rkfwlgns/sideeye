@@ -1,6 +1,6 @@
 # Security Policy
 
-SideEye is a security tool that reads untrusted email, so we take vulnerabilities seriously.
+SideEye reads untrusted email all day, so a bug that slips past it deserves the biggest side-eye of all. We take reports seriously.
 
 ## Reporting a vulnerability
 

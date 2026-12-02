@@ -19,7 +19,9 @@
 - [x] Inbox actions over IMAP: read/unread, flag, archive, move, delete to Trash, Quarantine folder (created on first use)
 - [ ] Local cache (SQLite + full-text search) and search over it
 - [ ] Automatic threat feed refresh every few hours
-- [ ] Unit tests for the app layer; CI with GitHub Actions (`swift test` on macOS runners)
+- [x] CI with GitHub Actions: engine tests and app build on every push; draft releases from tags
+- [x] Help → How SideEye Works, and a ? explanation on every finding
+- [ ] Unit tests for the app layer
 
 ## v0.2: Polish
 

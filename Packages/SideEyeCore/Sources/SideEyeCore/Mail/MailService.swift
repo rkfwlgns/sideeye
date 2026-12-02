@@ -1,5 +1,8 @@
 import Foundation
 
+// What the app needs from a mailbox, plus server settings for supported providers.
+// Implemented by IMAPMailService (real mail) and MockMailService (the demo inbox).
+
 public enum AuthMethod: String, Codable, Sendable {
     /// App-specific password (Gmail, Yahoo, iCloud).
     case appPassword
@@ -18,22 +21,18 @@ public struct MailProviderPreset: Codable, Sendable, Hashable, Identifiable {
     public var trustedAuthServIDs: Set<String>?
     public var archiveMailbox: String?
     public var trashMailbox: String
-    public var setupHelpURL: URL?
 
     public static let gmail = MailProviderPreset(
         id: "gmail", displayName: "Gmail", imapHost: "imap.gmail.com", imapPort: 993, auth: .appPassword,
-        trustedAuthServIDs: ["mx.google.com"], archiveMailbox: "[Gmail]/All Mail", trashMailbox: "[Gmail]/Trash",
-        setupHelpURL: URL(string: "https://support.google.com/accounts/answer/185833"))
+        trustedAuthServIDs: ["mx.google.com"], archiveMailbox: "[Gmail]/All Mail", trashMailbox: "[Gmail]/Trash")
 
     public static let yahoo = MailProviderPreset(
         id: "yahoo", displayName: "Yahoo Mail", imapHost: "imap.mail.yahoo.com", imapPort: 993, auth: .appPassword,
-        trustedAuthServIDs: nil, archiveMailbox: "Archive", trashMailbox: "Trash",
-        setupHelpURL: nil)
+        trustedAuthServIDs: nil, archiveMailbox: "Archive", trashMailbox: "Trash")
 
     public static let outlook = MailProviderPreset(
         id: "outlook", displayName: "Outlook.com / Microsoft 365", imapHost: "outlook.office365.com", imapPort: 993, auth: .oauth2,
-        trustedAuthServIDs: nil, archiveMailbox: "Archive", trashMailbox: "Deleted Items",
-        setupHelpURL: nil)
+        trustedAuthServIDs: nil, archiveMailbox: "Archive", trashMailbox: "Deleted Items")
 
     public static let all: [MailProviderPreset] = [.gmail, .yahoo, .outlook]
 }
