@@ -67,19 +67,51 @@ final class AppModel {
     func saveAccount(_ account: MailAccount, password: String?) throws {
         try AccountStore.save(account, password: password)
         self.account = account
+        switchService()
     }
 
     func removeAccount() throws {
         guard let account else { return }
         try AccountStore.remove(account)
         self.account = nil
+        switchService()
     }
 
-    /// v0.1 ships with a demo inbox. The IMAP service replaces this once accounts are wired up.
-    private let service: any MailService = MockMailService()
+    /// Real mail once an account with a saved app password exists; the demo inbox otherwise.
+    private var service: any MailService = AppModel.makeService(for: AccountStore.load())
     private let mailbox = "INBOX"
 
     var isDemo: Bool { service is MockMailService }
+
+    private static func makeService(for account: MailAccount?) -> any MailService {
+        guard let account, let password = KeychainStore.get(AccountStore.passwordKeychainAccount(for: account)) else {
+            return MockMailService()
+        }
+        return IMAPMailService(account: account, password: password)
+    }
+
+    /// Drops the old mailbox's state and loads the new one.
+    private func switchService() {
+        if let old = service as? IMAPMailService { Task { await old.disconnect() } }
+        service = Self.makeService(for: account)
+        items = []
+        verdicts = [:]
+        locations = [:]
+        selection = nil
+        Task { await load() }
+    }
+
+    /// Checks for new mail every few minutes while connected to a real account.
+    func autoRefresh() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(300))
+            if !isDemo, !isLoading { await load() }
+        }
+    }
+
+    private func report(_ error: any Error) {
+        errorMessage = error.localizedDescription
+    }
 
     // MARK: - Derived state
 
@@ -121,22 +153,30 @@ final class AppModel {
         isLoading = true
         defer { isLoading = false }
         do {
-            items = try await service.fetchRecent(mailbox: mailbox, limit: 200)
+            let fetched = try await service.fetchRecent(mailbox: mailbox, limit: 200)
+            // Keep messages moved out of the inbox this session, so Archive/Quarantine/Trash still show them.
+            let fetchedIDs = Set(fetched.map(\.id))
+            let moved = items.filter { (locations[$0.id] ?? .inbox) != .inbox && !fetchedIDs.contains($0.id) }
+            for item in fetched where locations[item.id] != nil && locations[item.id] != .inbox {
+                locations[item.id] = .inbox
+            }
+            items = fetched + moved
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
             return
         }
 
-        // Instant local verdicts first, so every row gets a badge immediately.
+        // Instant local verdicts first, so every row gets a badge immediately. Already-analyzed mail keeps its verdict.
         let analyzer = ProviderFactory.makeAnalyzer(account: account)
-        for item in items {
+        let new = items.filter { verdicts[$0.id] == nil }
+        for item in new {
             verdicts[item.id] = analyzer.quickVerdict(for: item.message)
         }
 
         // Then reputation + LLM, which may hit the network.
         guard analyzer.llm != nil || !analyzer.reputation.isEmpty else { return }
-        for item in items {
+        for item in new {
             deepScanInProgress.insert(item.id)
             let verdict = await analyzer.analyze(item.message)
             verdicts[item.id] = verdict
@@ -163,28 +203,49 @@ final class AppModel {
     func markRead(_ item: MailboxItem, _ read: Bool = true) {
         guard let index = items.firstIndex(where: { $0.id == item.id }), items[index].isRead != read else { return }
         items[index].isRead = read
-        Task { try? await service.setRead(read, uid: item.uid, mailbox: mailbox) }
+        Task {
+            do { try await service.setRead(read, uid: item.uid, mailbox: mailbox) } catch { report(error) }
+        }
     }
 
     func toggleFlag(_ item: MailboxItem) {
         guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         items[index].isFlagged.toggle()
         let flagged = items[index].isFlagged
-        Task { try? await service.setFlagged(flagged, uid: item.uid, mailbox: mailbox) }
+        Task {
+            do { try await service.setFlagged(flagged, uid: item.uid, mailbox: mailbox) } catch { report(error) }
+        }
     }
 
     func move(_ item: MailboxItem, to location: Location) {
+        let from = mailboxName(for: locations[item.id] ?? .inbox)
+        let to = mailboxName(for: location)
+        guard from != to else { return }
+        // A message gets a new server ID when it changes folders, so v0.1 can only move mail out of the inbox.
+        if !isDemo, (locations[item.id] ?? .inbox) != .inbox {
+            errorMessage = "For now, SideEye can only move mail out of the inbox. Use your mail provider's website to move this one back."
+            return
+        }
+        let previous = locations[item.id]
         locations[item.id] = location
         if selection == item.id { selection = nil }
-        Task { try? await service.move(uid: item.uid, from: mailbox, to: Self.mailboxName(for: location)) }
+        Task {
+            do {
+                try await service.move(uid: item.uid, from: from, to: to)
+            } catch {
+                locations[item.id] = previous
+                report(error)
+            }
+        }
     }
 
-    static func mailboxName(for location: Location) -> String {
+    /// The server folder for each location, using the provider's own names (e.g. Gmail's "[Gmail]/Trash").
+    func mailboxName(for location: Location) -> String {
         switch location {
         case .inbox: "INBOX"
         case .quarantine: "SideEye Quarantine"
-        case .archive: "Archive"
-        case .trash: "Trash"
+        case .archive: account?.preset.archiveMailbox ?? "Archive"
+        case .trash: account?.preset.trashMailbox ?? "Trash"
         }
     }
 }

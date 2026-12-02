@@ -12,7 +12,7 @@ SideEye checks each incoming email and tells you, in plain language, whether it'
 
 …and shows you *why*: spoofed senders, look-alike domains, links that lie about where they go, disguised attachments, known-bad URLs, and (optionally) an AI read on social-engineering tricks like fake invoices and "quick favor" gift card scams.
 
-> **Status:** v0.1 in development. The detection engine and UI run against a built-in demo inbox; IMAP accounts are next. See [the roadmap](docs/ROADMAP.md).
+> **Status:** v0.1 in development. Gmail and Yahoo Mail work over IMAP; without an account, SideEye shows a built-in demo inbox. See [the roadmap](docs/ROADMAP.md).
 
 ## How it works
 
@@ -84,13 +84,13 @@ The first time SideEye opens, the Setup Assistant walks you through connecting y
 
 | Step | What you do |
 |---|---|
-| **Email** | Pick Gmail or Yahoo Mail, enter your address, and paste an **app password**. The assistant shows how to create one, with a link to your provider's page. Your regular password won't work. |
+| **Email** | Pick Gmail or Yahoo Mail, enter your address, and paste an **app password**. The assistant shows how to create one, with a link to your provider's page, and signs in once to check it before saving. Your regular password won't work. |
 | **AI (optional)** | Pick Anthropic, OpenAI, Ollama (runs on your Mac), or Off. Paste your API key and model name, then click **Test** to confirm it works before saving. |
 | **Done** | Review what was saved. |
 
 The app password and API key are stored in the macOS Keychain, never in files or settings. AI settings can also be changed in **Settings (⌘,) → AI**.
 
-> **Note:** SideEye v0.1 saves your account but can't download real mail yet, so you'll keep seeing the demo inbox until IMAP support lands (see the [roadmap](docs/ROADMAP.md)). Outlook.com and Microsoft 365 appear as "coming soon": Microsoft no longer accepts passwords from third-party mail apps, so they need a Microsoft sign-in in your browser (OAuth), which is planned.
+> **Note:** SideEye loads your latest 200 inbox emails and checks for new mail every 5 minutes (or press ⌘R). It reads mail without marking it read. In v0.1, mail can only be moved *out of* the inbox; Archive, Quarantine, and Trash show what you moved this session. Outlook.com and Microsoft 365 appear as "coming soon": Microsoft no longer accepts passwords from third-party mail apps, so they need a Microsoft sign-in in your browser (OAuth), which is planned.
 
 ## Project layout
 

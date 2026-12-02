@@ -3,6 +3,7 @@ import SideEyeCore
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.personality) private var personality
 
     var body: some View {
         @Bindable var model = model
@@ -17,11 +18,15 @@ struct RootView: View {
             if let item = model.selectedItem {
                 MessageDetailView(item: item)
             } else {
-                ContentUnavailableView {
-                    Label("Pick an email", systemImage: "eye")
-                } description: {
-                    Text("SideEye will tell you if it's sus.")
+                VStack(spacing: 14) {
+                    SideEyeMascot(level: .notSus, behavior: .watching, animated: personality.isFun)
+                        .frame(width: 100)
+                    Text(personality.noSelectionTitle)
+                        .font(.title2.bold())
+                    Text(personality.noSelectionMessage)
+                        .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .searchable(text: $model.searchText, placement: .sidebar, prompt: "Search mail")
@@ -39,6 +44,14 @@ struct RootView: View {
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.personality) private var personality
+
+    /// The worst verdict in the inbox, so the sidebar mascot reacts to what's waiting.
+    private var inboxMood: SusLevel {
+        if model.count(for: .totallySus) > 0 { return .totallySus }
+        if model.count(for: .kindaSus) > 0 { return .kindaSus }
+        return .notSus
+    }
 
     var body: some View {
         let folderSelection = Binding<AppModel.Folder?>(
@@ -57,6 +70,24 @@ struct SidebarView: View {
                 row(.kindaSus)
                 row(.quarantine)
             }
+        }
+        .safeAreaInset(edge: .top) {
+            HStack(spacing: 10) {
+                SideEyeMascot(level: inboxMood, animated: personality.isFun)
+                    .frame(width: 48)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("SideEye")
+                        .font(.system(.title3, design: .rounded, weight: .heavy))
+                    Text(sidebarStatus)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .help(sidebarStatus)
         }
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 8) {
@@ -86,15 +117,50 @@ struct SidebarView: View {
         }
     }
 
+    private var sidebarStatus: String {
+        let total = model.count(for: .totallySus)
+        let kinda = model.count(for: .kindaSus)
+        switch (personality.isFun, total, kinda) {
+        case (true, 0, 0): return "All clear. For now."
+        case (true, 0, _): return "\(kinda) giving us pause"
+        case (true, _, _): return "\(total) we don't trust"
+        case (false, 0, 0): return "Nothing suspicious"
+        case (false, 0, _): return "\(kinda) kinda sus"
+        case (false, _, _): return "\(total) totally sus"
+        }
+    }
+
+    @ViewBuilder
     private func row(_ folder: AppModel.Folder) -> some View {
-        Label(folder.title, systemImage: folder.systemImage)
-            .badge(model.count(for: folder))
+        let count = model.count(for: folder)
+        if personality.isFun {
+            HStack {
+                Label(folder.title, systemImage: folder.systemImage)
+                    .font(.system(.body, design: .rounded, weight: .medium))
+                Spacer()
+                if count > 0 { CountPill(count: count, tint: tint(for: folder)) }
+            }
             .tag(folder)
+        } else {
+            Label(folder.title, systemImage: folder.systemImage)
+                .badge(count)
+                .tag(folder)
+        }
+    }
+
+    private func tint(for folder: AppModel.Folder) -> Color {
+        switch folder {
+        case .totallySus: SusLevel.totallySus.color
+        case .kindaSus: SusLevel.kindaSus.color
+        case .quarantine: .purple
+        default: .gray
+        }
     }
 }
 
 struct MessageListView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.personality) private var personality
 
     var body: some View {
         @Bindable var model = model
@@ -104,9 +170,15 @@ struct MessageListView: View {
                 .tag(item.id)
                 .contextMenu { MessageActions(item: item) }
         }
+        .scrollContentBackground(personality.isFun ? .hidden : .automatic)
+        .background(personality.isFun ? Theme.warmBackground : .clear)
         .overlay {
             if model.visibleItems.isEmpty && !model.isLoading {
-                ContentUnavailableView("Nothing here", systemImage: model.folder.systemImage)
+                ContentUnavailableView {
+                    Label(personality.emptyFolderTitle(model.folder), systemImage: model.folder.systemImage)
+                } description: {
+                    if let message = personality.emptyFolderMessage(model.folder) { Text(message) }
+                }
             }
         }
         .navigationTitle(model.folder.title)
@@ -125,6 +197,7 @@ struct MessageListView: View {
 }
 
 struct MessageRow: View {
+    @Environment(\.personality) private var personality
     let item: MailboxItem
     let verdict: Verdict?
     let scanning: Bool
@@ -133,13 +206,14 @@ struct MessageRow: View {
         HStack(alignment: .top, spacing: 10) {
             Circle()
                 .fill(item.isRead ? Color.clear : Color.accentColor)
-                .frame(width: 8, height: 8)
+                .overlay(Circle().strokeBorder(personality.isFun && !item.isRead ? Theme.ink : .clear, lineWidth: 1.5))
+                .frame(width: personality.isFun ? 10 : 8, height: personality.isFun ? 10 : 8)
                 .padding(.top, 6)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(item.message.from?.displayName ?? item.message.from?.address ?? "Unknown sender")
-                        .fontWeight(item.isRead ? .regular : .semibold)
+                        .font(Theme.titleFont(.body, fun: personality.isFun, weight: item.isRead ? .medium : .bold))
                         .lineLimit(1)
                     Spacer()
                     if item.isFlagged { Image(systemName: "flag.fill").foregroundStyle(.orange).font(.caption) }
@@ -162,6 +236,15 @@ struct MessageRow: View {
             }
         }
         .padding(.vertical, 4)
+        .overlay(alignment: .leading) {
+            if let level = verdict?.level, level != .notSus {
+                Capsule()
+                    .fill(level.color.gradient)
+                    .frame(width: 3)
+                    .padding(.vertical, 6)
+                    .offset(x: -8)
+            }
+        }
     }
 }
 

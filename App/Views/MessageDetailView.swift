@@ -4,6 +4,7 @@ import SideEyeCore
 
 struct MessageDetailView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.personality) private var personality
     let item: MailboxItem
 
     enum BodyMode: String, CaseIterable, Identifiable {
@@ -27,6 +28,7 @@ struct MessageDetailView: View {
                     verdict: verdict,
                     scanning: model.deepScanInProgress.contains(item.id),
                     aiConfigured: ProviderFactory.makeLLM() != nil,
+                    seed: item.id,
                     onRescan: { Task { await model.rescan(item) } })
 
                 findings
@@ -58,6 +60,7 @@ struct MessageDetailView: View {
             .padding(24)
             .frame(maxWidth: 860, alignment: .leading)
         }
+        .background(personality.isFun ? Theme.warmBackground : .clear)
         .toolbar { toolbar }
         .confirmationDialog(
             "Open this link?",
@@ -73,7 +76,7 @@ struct MessageDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { url in
-            Text("This link really goes to:\n\(url.absoluteString)\n\n\((verdict?.level ?? .notSus) == .notSus ? "" : "SideEye thinks this email is \(verdict?.level.label.lowercased() ?? "sus"). Opening links from it is risky.")")
+            Text("This link really goes to:\n\(url.absoluteString)\n\n\(personality.linkWarning(for: verdict?.level ?? .notSus))")
         }
     }
 
@@ -82,7 +85,7 @@ struct MessageDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(message.subject.isEmpty ? "(no subject)" : message.subject)
-                .font(.title2.weight(.semibold))
+                .font(Theme.titleFont(.title2, fun: personality.isFun, weight: personality.isFun ? .heavy : .semibold))
                 .textSelection(.enabled)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 3) {
                 GridRow {
@@ -116,13 +119,9 @@ struct MessageDetailView: View {
     private var findings: some View {
         let shown = (verdict?.findings ?? []).filter { $0.severity > .info || $0.source == .llm }
         if !shown.isEmpty {
-            GroupBox {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(shown) { FindingRow(finding: $0) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } label: {
-                Label(verdict?.level == .notSus ? "Worth knowing" : "Why it's sus", systemImage: "eye.trianglebadge.exclamationmark")
+            section(personality.findingsTitle(for: verdict?.level ?? .notSus),
+                    systemImage: verdict?.level == .notSus ? "eye" : "eye.trianglebadge.exclamationmark") {
+                ForEach(shown) { FindingRow(finding: $0) }
             }
         }
     }
@@ -130,7 +129,7 @@ struct MessageDetailView: View {
     @ViewBuilder
     private var links: some View {
         if !message.links.isEmpty {
-            DisclosureGroup("Links (\(message.links.count)) — where they really go") {
+            DisclosureGroup {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(message.links, id: \.self) { link in
                         HStack(alignment: .firstTextBaseline) {
@@ -146,14 +145,20 @@ struct MessageDetailView: View {
                     }
                 }
                 .padding(.top, 4)
+            } label: {
+                Label(personality.isFun ? "Where the \(message.links.count) links really go" : "Links (\(message.links.count)) — where they really go",
+                      systemImage: "link")
+                    .font(Theme.titleFont(.headline, fun: personality.isFun))
             }
+            .padding(14)
+            .stickerCard()
         }
     }
 
     @ViewBuilder
     private var attachments: some View {
         if !message.attachments.isEmpty {
-            GroupBox("Attachments") {
+            section("Attachments", systemImage: "paperclip") {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(message.attachments, id: \.self) { attachment in
                         HStack {
@@ -164,13 +169,24 @@ struct MessageDetailView: View {
                             Spacer()
                         }
                     }
-                    Text("SideEye never opens attachments automatically.")
+                    Text(personality.isFun ? "We never open attachments for you. Not even the cute ones." : "SideEye never opens attachments automatically.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    /// A titled card used for the detail sections.
+    private func section<Content: View>(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: systemImage)
+                .font(Theme.titleFont(.headline, fun: personality.isFun))
+            VStack(alignment: .leading, spacing: 8) { content() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .stickerCard()
     }
 
     @ToolbarContentBuilder
