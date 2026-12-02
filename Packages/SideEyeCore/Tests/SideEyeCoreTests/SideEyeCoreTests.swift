@@ -40,6 +40,13 @@ struct ParsingTests {
         #expect(list[1].address == "bob@example.org")
     }
 
+    @Test func readableBodyCleansJunkInPlainTextPart() {
+        let message = MessageParser.parse("From: a@b.com\r\nSubject: x\r\n\r\nSale&zwnj; &zwnj;ends\u{200C} tonight &amp; more")
+        #expect(message.readableBody.trimmingCharacters(in: .whitespacesAndNewlines) == "Sale ends tonight & more")
+        let htmlInText = MessageParser.parse("From: a@b.com\r\nSubject: x\r\n\r\n<link media='all' href='https://x.com/a.css'><div>Now available</div>")
+        #expect(htmlInText.readableBody.trimmingCharacters(in: .whitespacesAndNewlines) == "Now available")
+    }
+
     @Test func htmlToTextStripsScriptsAndEntities() {
         let text = HTMLText.plainText(from: "<style>p{}</style><script>alert(1)</script><p>Tom &amp; Jerry&#33;</p>")
         #expect(text == "Tom & Jerry!")

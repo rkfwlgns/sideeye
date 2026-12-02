@@ -125,7 +125,13 @@ struct MessageDetailView: View {
         if !shown.isEmpty {
             section(personality.findingsTitle(for: verdict?.level ?? .notSus),
                     systemImage: verdict?.level == .notSus ? "eye" : "eye.trianglebadge.exclamationmark") {
-                ForEach(shown) { FindingRow(finding: $0) }
+                ForEach(shown.filter { !$0.id.hasPrefix("llm.reason.") }) { FindingRow(finding: $0) }
+                // The AI's reasons read best as one bulleted list rather than a row each.
+                let aiReasons = shown.filter { $0.id.hasPrefix("llm.reason.") }
+                if !aiReasons.isEmpty {
+                    FindingRow(finding: Finding(id: "llm.reasons", source: .llm, severity: .info, title: "AI analysis",
+                                                detail: aiReasons.map { "• \($0.detail)" }.joined(separator: "\n")))
+                }
             }
         }
     }
