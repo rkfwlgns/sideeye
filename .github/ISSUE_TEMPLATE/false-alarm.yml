@@ -1,0 +1,32 @@
+name: "😬 False alarm"
+description: SideEye side-eyed a perfectly innocent email.
+title: "[False alarm] "
+labels: ["false-alarm", "detection"]
+body:
+  - type: markdown
+    attributes:
+      value: Sorry for the attitude! Tell us what happened so SideEye can chill. Please remove personal details first.
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: What did SideEye say?
+      options: ["Kinda sus", "Totally sus"]
+    validations:
+      required: true
+  - type: input
+    id: sender
+    attributes:
+      label: Who sent it? (just the domain)
+      placeholder: e.g. netflix.com
+  - type: textarea
+    id: receipts
+    attributes:
+      label: The receipts it showed
+      description: Copy the findings listed under "The receipts".
+    validations:
+      required: true
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI setting
+      options: ["Off (quick checks only)", "Ollama (which model?)", "Anthropic", "OpenAI"]

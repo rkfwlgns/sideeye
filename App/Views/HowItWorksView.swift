@@ -71,6 +71,14 @@ struct HowItWorksView: View {
 
                 Link("Full technical details on GitHub", destination: URL(string: "https://github.com/rkfwlgns/sideeye/blob/main/docs/HOW_SCORING_WORKS.md")!)
                     .font(.callout)
+
+                Divider()
+                HStack(spacing: 4) {
+                    Text("Made by Alexander J. Kal. Want this side-eye on your organization's email?")
+                    Link("alexjkal.com", destination: URL(string: "https://alexjkal.com")!)
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
             }
             .padding(28)
             .frame(maxWidth: 640, alignment: .leading)

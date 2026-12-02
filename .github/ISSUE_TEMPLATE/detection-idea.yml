@@ -1,0 +1,40 @@
+name: "💡 Detection idea"
+description: Know a phishing or BEC technique SideEye should catch? Teach it a new look.
+title: "[Detection] "
+labels: ["detection-idea", "detection"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is where the security community makes SideEye sharper. Good ideas are specific, testable, and rarely fire on legitimate mail.
+  - type: textarea
+    id: technique
+    attributes:
+      label: The technique
+      description: What attackers do, and where it's been seen (reports, write-ups, MITRE ATT&CK IDs like T1566.002 welcome).
+    validations:
+      required: true
+  - type: textarea
+    id: signal
+    attributes:
+      label: How to spot it
+      description: Concrete indicators in headers, links, attachments, or text.
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Suggested severity
+      description: See docs/HOW_SCORING_WORKS.md for what each level is worth.
+      options: ["Low (5)", "Medium (15)", "High (30)", "Critical (50)", "Automatic Totally sus (nearly never legitimate)"]
+  - type: textarea
+    id: false-positives
+    attributes:
+      label: Could it misfire?
+      description: Legitimate mail that looks similar, and how to tell the difference.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Want to build it?
+      options:
+        - label: I'd like to open a pull request for this (see CONTRIBUTING.md).
