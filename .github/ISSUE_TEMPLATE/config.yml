@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "🔒 Report a security vulnerability"
+    url: https://github.com/rkfwlgns/sideeye/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.
+  - name: "🛡️ Security consulting from the author"
+    url: https://alexjkal.com
+    about: Need help defending your team against phishing? Work with Alexander Kal.

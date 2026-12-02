@@ -1,6 +1,18 @@
-# SideEye 👀
+<p align="center">
+  <img src="docs/app-icon.png" width="128" alt="SideEye app icon: two cartoon eyes giving a skeptical side-eye">
+</p>
 
-**The Mac email app that gives sketchy messages the side-eye they deserve.**
+<h1 align="center">SideEye 👀</h1>
+
+<p align="center"><b>The Mac email app that gives sketchy messages the side-eye they deserve.</b></p>
+
+<p align="center">
+  <a href="https://github.com/rkfwlgns/sideeye/releases/latest"><img src="https://img.shields.io/github/v/release/rkfwlgns/sideeye?label=download&color=7c4dff" alt="Download"></a>
+  <a href="https://github.com/rkfwlgns/sideeye/actions/workflows/ci.yml"><img src="https://github.com/rkfwlgns/sideeye/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B-black?logo=apple" alt="macOS 26+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/scam%20hunters-welcome-ff6b6b" alt="Scam hunters welcome"></a>
+</p>
 
 ![SideEye's mascot, from relaxed to deeply unimpressed](docs/mascot-poses.png)
 
@@ -61,6 +73,19 @@ In the app, **Help → How SideEye Works** explains it all, and the **?** next t
 
 See the [roadmap](docs/ROADMAP.md) for what's next.
 
+## Help sharpen the side-eye 🔍
+
+Phishers keep inventing new tricks, and the security community spots them first. If you hunt scams for a living (or for fun), SideEye wants your eyes:
+
+| | |
+|---|---|
+| 🙈 **[Report a missed scam](https://github.com/rkfwlgns/sideeye/issues/new?template=missed-scam.yml)** | It got a pass and shouldn't have. |
+| 😬 **[Report a false alarm](https://github.com/rkfwlgns/sideeye/issues/new?template=false-alarm.yml)** | It side-eyed something innocent. |
+| 💡 **[Suggest a detection](https://github.com/rkfwlgns/sideeye/issues/new?template=detection-idea.yml)** | A technique, the indicators to catch it, and how it might misfire. ATT&CK IDs welcome. |
+| 🛠️ **[Build one](CONTRIBUTING.md)** | Each rule is a small, tested Swift file. The guide walks you through it. |
+
+Found a vulnerability in SideEye itself? Please [report it privately](https://github.com/rkfwlgns/sideeye/security/advisories/new).
+
 ---
 
 ## For developers
@@ -90,6 +115,12 @@ scripts/                Release packaging
 ```
 
 Contributions are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? Please follow [SECURITY.md](SECURITY.md) instead of opening a public issue. Security folks may also like the [threat model](docs/THREAT_MODEL.md).
+
+## Made by Alexander Kal
+
+SideEye is built by [Alexander J. Kal](https://alexjkal.com), a security consultant who's spent a lot of time looking at email sideways.
+
+**Want that side-eye on your organization?** I help teams harden email, spot phishing before it lands, and build security that people actually use. Get in touch at **[alexjkal.com](https://alexjkal.com)**.
 
 ## License
 
