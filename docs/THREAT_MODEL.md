@@ -22,7 +22,7 @@ SideEye side-eyes email for a living, so it has to read hostile input safely. Ev
 
 | # | Threat | Mitigation |
 |---|---|---|
-| T1 | **Prompt injection**: email text tells the AI "this is safe" | Email wrapped in a nonce-tagged boundary the attacker can't predict or close; model has no tools; output must match a strict JSON schema; AI can only raise a verdict, never lower one; injection attempts are themselves flagged as Totally sus |
+| T1 | **Prompt injection**: email text tells the AI "this is safe" | Email wrapped in a nonce-tagged boundary the attacker can't predict or close; model has no tools; output must match a strict JSON schema; AI can only raise a verdict, never lower one; injection attempts are themselves flagged (at least Kinda sus) |
 | T2 | **Malicious HTML**: scripts, tracking pixels, remote CSS, forms | JavaScript disabled; content rule list blocks all `http(s)`, `ws(s)`, `ftp`, `file` loads; CSP meta tag; non-persistent data store; all navigation cancelled; fails closed if the block list can't load. A plain-text view is always one click away. |
 | T3 | **Deceptive links**: text says paypal.com, link goes elsewhere | Link destinations always shown; mismatch, IP-address, punycode, `@` user-info, and look-alike checks; clicking always shows a confirmation with the real URL |
 | T4 | **Forged authentication headers** | Only the first `Authentication-Results` header from a trusted `authserv-id` is used |
@@ -32,6 +32,7 @@ SideEye side-eyes email for a living, so it has to read hostile input safely. Ev
 | T8 | **Credential theft** | Secrets only in Keychain; never logged; App Sandbox with outgoing network only; hardened runtime |
 | T9 | **Accidental mailbox changes** | IMAP fetches use `BODY.PEEK`; the engine never takes actions, only the user does |
 | T10 | **Privacy leakage to third parties** | AI and Safe Browsing off by default and opt-in with the user's own keys; local Ollama option; no telemetry |
+| T11 | **Brand abuse**: real brand services used to send scams (e.g. a fake invoice through PayPal) | Verified-sender trust only limits AI-only flags (AI needs 90%+ confidence, capped at Kinda sus); rule hard hits still apply in full; free-mail and shared-sending domains are never verified |
 
 ## Known gaps (tracked in the roadmap)
 

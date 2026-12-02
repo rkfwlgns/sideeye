@@ -347,6 +347,7 @@ struct FindingRow: View {
     static func explanation(for id: String) -> String? {
         let prefixes: [(String, String)] = [
             ("auth.", "Email services check that a message really comes from the company in the From line. Scammers who fake a sender usually fail these checks. Real companies rarely do."),
+            ("sender.verified", "This email passed the checks proving it came from the brand's real servers, so SideEye trusts it more. Scammers can still misuse real services (like a fake invoice sent through PayPal), so links and attachments are still checked."),
             ("sender.reply_to", "Scammers often fake the From line but quietly send your replies to their own inbox."),
             ("sender.display_name", "Anyone can type any name or address as their display name. What matters is the real address it was sent from."),
             ("sender.brand", "Anyone can call themselves \"PayPal\" or \"Apple Support\". Real companies send from their own domain."),
@@ -368,8 +369,11 @@ struct FindingRow: View {
         return prefixes.first { id.hasPrefix($0.0) }?.1
     }
 
+    private var isVerified: Bool { finding.id == Finding.verifiedSenderID }
+
     private var icon: String {
-        switch finding.source {
+        if isVerified { return "checkmark.seal.fill" }
+        return switch finding.source {
         case .authentication: "checkmark.shield"
         case .sender: "person.crop.circle.badge.questionmark"
         case .link: "link"
@@ -381,7 +385,8 @@ struct FindingRow: View {
     }
 
     private var color: Color {
-        switch finding.severity {
+        if isVerified { return .green }
+        return switch finding.severity {
         case .critical, .high: .red
         case .medium: .orange
         case .low: .yellow

@@ -90,6 +90,20 @@ public struct LookalikeDetector: Sendable {
         "adobe": ["adobe.com"],
     ]
 
+    /// Brand domains where anyone can get an address or send through the brand's servers
+    /// (free email, Google Groups, AWS). Mail from these proves nothing about who wrote it.
+    public static let openDomains: Set<String> = [
+        "gmail.com", "googlemail.com", "googlegroups.com", "googleusercontent.com",
+        "outlook.com", "live.com", "icloud.com", "me.com", "yahoo.com", "amazonaws.com",
+    ]
+
+    /// The brand that really owns `senderDomain`, if it's one of the known brands' own domains.
+    public func brand(owning senderDomain: String) -> String? {
+        let registrable = Domains.registrableDomain(senderDomain.lowercased())
+        guard !Self.openDomains.contains(registrable) else { return nil }
+        return protectedDomains.keys.sorted().first { protectedDomains[$0]?.contains(registrable) == true }
+    }
+
     public init(protectedDomains: [String: Set<String>] = LookalikeDetector.defaultProtected, userDomains: [String] = []) {
         var merged = protectedDomains
         for domain in userDomains {
