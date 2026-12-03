@@ -170,12 +170,29 @@ public enum MicrosoftOAuth {
 
     /// What the Setup Assistant shows when sign-in or the first connection fails; nil means stay quiet.
     /// Right after a fresh sign-in, a refused IMAP login almost always means IMAP is turned off.
-    public static func setupErrorMessage(for error: any Error) -> String? {
+    public static func setupErrorMessage(for error: any Error, address: String) -> String? {
         if error as? MicrosoftAuthError == .cancelled { return nil }
         if error as? IMAPError == .oauthRejected {
+            // A Microsoft account made with another provider's address (say Gmail) has no mailbox at all.
+            if !isMicrosoftMailAddress(address) {
+                return "\(address) is a Microsoft account, but it has no Outlook.com mailbox for SideEye to open. Sign in with your Outlook.com or Hotmail address instead."
+            }
             return "Microsoft signed you in, but your mailbox didn't let SideEye in. In Outlook.com, open Settings → Mail → Forwarding and IMAP, turn on \"Let devices and apps use IMAP\", then sign in again."
         }
         return error.localizedDescription
+    }
+
+    /// Whether `address` is on a Microsoft consumer mail domain (outlook.com, hotmail.co.uk, live.com.au, msn.com…).
+    /// Only chooses which error text to show; never used for trust decisions.
+    public static func isMicrosoftMailAddress(_ address: String) -> Bool {
+        guard let at = address.lastIndex(of: "@") else { return false }
+        let labels = address[address.index(after: at)...].lowercased().split(separator: ".", omittingEmptySubsequences: false)
+        guard let first = labels.first,
+              ["outlook", "hotmail", "live", "msn", "windowslive", "passport"].contains(first)
+        else { return false }
+        let suffix = labels.dropFirst()
+        return (1...2).contains(suffix.count)
+            && suffix.allSatisfy { (2...3).contains($0.count) && $0.allSatisfy(\.isLetter) }
     }
 
     /// The signed-in address, used only to fill in the account's address. Never used for trust decisions.

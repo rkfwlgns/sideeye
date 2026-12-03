@@ -70,10 +70,24 @@ struct MicrosoftOAuthTests {
     }
 
     @Test func setupMessageExplainsIMAPTurnedOff() {
-        #expect(MicrosoftOAuth.setupErrorMessage(for: IMAPError.oauthRejected)
+        #expect(MicrosoftOAuth.setupErrorMessage(for: IMAPError.oauthRejected, address: "me@hotmail.co.uk")
                 == "Microsoft signed you in, but your mailbox didn't let SideEye in. In Outlook.com, open Settings → Mail → Forwarding and IMAP, turn on \"Let devices and apps use IMAP\", then sign in again.")
-        #expect(MicrosoftOAuth.setupErrorMessage(for: MicrosoftAuthError.cancelled) == nil)
-        #expect(MicrosoftOAuth.setupErrorMessage(for: IMAPError.timedOut) == IMAPError.timedOut.localizedDescription)
+        #expect(MicrosoftOAuth.setupErrorMessage(for: MicrosoftAuthError.cancelled, address: "me@hotmail.com") == nil)
+        #expect(MicrosoftOAuth.setupErrorMessage(for: IMAPError.timedOut, address: "me@hotmail.com") == IMAPError.timedOut.localizedDescription)
+    }
+
+    @Test func setupMessageExplainsNonMicrosoftAddressHasNoMailbox() {
+        #expect(MicrosoftOAuth.setupErrorMessage(for: IMAPError.oauthRejected, address: "me@gmail.com")
+                == "me@gmail.com is a Microsoft account, but it has no Outlook.com mailbox for SideEye to open. Sign in with your Outlook.com or Hotmail address instead.")
+    }
+
+    @Test func recognizesMicrosoftMailDomains() {
+        for address in ["a@outlook.com", "a@hotmail.com", "a@hotmail.co.uk", "a@live.com", "a@live.com.au", "a@msn.com", "A@Outlook.FR"] {
+            #expect(MicrosoftOAuth.isMicrosoftMailAddress(address), "\(address)")
+        }
+        for address in ["a@gmail.com", "a@scarletmail.rutgers.edu", "a@notoutlook.com", "a@outlook.com.evil.example", "nope"] {
+            #expect(!MicrosoftOAuth.isMicrosoftMailAddress(address), "\(address)")
+        }
     }
 
     @Test func decodesTokensAndUsername() throws {

@@ -78,6 +78,7 @@ struct SetupAssistantView: View {
         }
         .frame(width: 600, height: 580)
         .onAppear(perform: loadExisting)
+        .onDisappear { discardUnsavedMicrosoftTokens(for: microsoftAccount) }
     }
 
     // MARK: - Steps
@@ -451,25 +452,41 @@ struct SetupAssistantView: View {
         emailError = nil
         testingConnection = true
         defer { testingConnection = false }
+        var address = typed
+        var tokensSavedFor: MailAccount?
         do {
             let (tokens, username) = try await MicrosoftSignIn.run(loginHint: typed.isEmpty ? nil : typed)
-            let address = (username?.isEmpty == false ? username : nil) ?? typed
+            address = (username?.isEmpty == false ? username : nil) ?? typed
             guard Self.looksLikeEmail(address) else {
                 emailError = "That doesn't look like an email address."
                 return
             }
-            var account = model.account ?? MailAccount(emailAddress: address, preset: preset)
+            // Reuse the id from an earlier sign-in in this session, so a second try overwrites
+            // the same Keychain item instead of leaving the first refresh token behind.
+            var account = microsoftAccount ?? model.account ?? MailAccount(emailAddress: address, preset: preset)
             account.emailAddress = address
             account.preset = preset
             let store = KeychainMicrosoftTokenStore(account: account)
             try store.save(tokens)
+            tokensSavedFor = account
             try await IMAPMailService.testConnection(account: account, credentials: MicrosoftTokenProvider(store: store))
             emailAddress = address
             microsoftAccount = account
         } catch {
+            if tokensSavedFor != nil, tokensSavedFor != microsoftAccount {
+                discardUnsavedMicrosoftTokens(for: tokensSavedFor)
+            }
             // Closing the sheet gives nil: stay on this step quietly.
-            emailError = MicrosoftOAuth.setupErrorMessage(for: error)
+            emailError = MicrosoftOAuth.setupErrorMessage(for: error, address: address)
         }
+    }
+
+    /// Deletes tokens from a sign-in that never became the saved account, so no refresh token is left
+    /// where "Disconnect" can't reach it. The saved Outlook account's own tokens are never touched.
+    private func discardUnsavedMicrosoftTokens(for account: MailAccount?) {
+        guard let account else { return }
+        if let saved = model.account, saved.id == account.id, saved.preset.auth == .oauth2 { return }
+        try? KeychainStore.set(nil, for: AccountStore.tokenKeychainAccount(for: account))
     }
 
     private func saveAI() -> Bool {
