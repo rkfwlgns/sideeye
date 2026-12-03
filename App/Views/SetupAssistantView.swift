@@ -170,7 +170,18 @@ struct SetupAssistantView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
-        .onChange(of: presetID) { emailError = nil }
+        .onChange(of: presetID) {
+            emailError = nil
+            // The saved address belongs to the saved provider. Don't carry it to another provider,
+            // where it would also be sent to Microsoft as the sign-in hint.
+            if let account = model.account {
+                if account.preset.id != presetID, emailAddress == account.emailAddress {
+                    emailAddress = ""
+                } else if account.preset.id == presetID, emailAddress.isEmpty {
+                    emailAddress = account.emailAddress
+                }
+            }
+        }
     }
 
     private var passwordPrompt: String {
