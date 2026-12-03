@@ -455,10 +455,9 @@ struct SetupAssistantView: View {
             try await IMAPMailService.testConnection(account: account, credentials: MicrosoftTokenProvider(store: store))
             emailAddress = address
             microsoftAccount = account
-        } catch MicrosoftAuthError.cancelled {
-            // Closing the sheet isn't an error: stay on this step quietly.
         } catch {
-            emailError = error.localizedDescription
+            // Closing the sheet gives nil: stay on this step quietly.
+            emailError = MicrosoftOAuth.setupErrorMessage(for: error)
         }
     }
 

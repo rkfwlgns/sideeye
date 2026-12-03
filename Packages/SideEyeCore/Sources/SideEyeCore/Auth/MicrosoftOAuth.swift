@@ -30,9 +30,19 @@ public enum MicrosoftAuthError: Error, Equatable, LocalizedError {
             return "Microsoft sign-in didn't finish. Try again."
         case .signInRequired:
             return "Your Microsoft sign-in expired. Sign in again to keep checking your mail."
-        case .microsoftError(let code, _):
-            return "SideEye works with personal Microsoft accounts like Outlook.com and Hotmail. Work and school accounts aren't supported yet. (Microsoft said: \(code))"
+        case .microsoftError(let code, let description):
+            if Self.isAccountTypeError(code: code, description: description) {
+                return "SideEye works with personal Microsoft accounts like Outlook.com and Hotmail. Work and school accounts aren't supported yet. (Microsoft said: \(code))"
+            }
+            return "Microsoft sign-in didn't finish. Try again. (Microsoft said: \(code))"
         }
+    }
+
+    /// Errors the `/consumers` endpoint gives for work, school, or otherwise non-personal accounts.
+    /// Anything else (outages, throttling) is a plain "try again".
+    private static func isAccountTypeError(code: String, description: String) -> Bool {
+        if code == "invalid_request" || code == "unauthorized_client" { return true }
+        return ["AADSTS50020", "AADSTS50194", "AADSTS90072"].contains { description.contains($0) }
     }
 }
 
@@ -156,6 +166,16 @@ public enum MicrosoftOAuth {
             expiresAt: now.addingTimeInterval(response.expires_in ?? 3600)
         )
         return (tokens, response.id_token.flatMap(preferredUsername(fromIDToken:)))
+    }
+
+    /// What the Setup Assistant shows when sign-in or the first connection fails; nil means stay quiet.
+    /// Right after a fresh sign-in, a refused IMAP login almost always means IMAP is turned off.
+    public static func setupErrorMessage(for error: any Error) -> String? {
+        if error as? MicrosoftAuthError == .cancelled { return nil }
+        if error as? IMAPError == .oauthRejected {
+            return "Microsoft signed you in, but your mailbox didn't let SideEye in. In Outlook.com, open Settings → Mail → Forwarding and IMAP, turn on \"Let devices and apps use IMAP\", then sign in again."
+        }
+        return error.localizedDescription
     }
 
     /// The signed-in address, used only to fill in the account's address. Never used for trust decisions.
