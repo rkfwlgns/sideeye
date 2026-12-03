@@ -91,7 +91,7 @@ final class AppModel {
         switchService()
     }
 
-    /// Real mail once an account with a saved app password or Microsoft sign-in exists; the demo inbox otherwise.
+    /// Real mail for a saved account (a Microsoft account with no tokens asks to sign in again); the demo inbox otherwise.
     private var service: any MailService = AppModel.makeService(for: AccountStore.load())
     private let mailbox = "INBOX"
 
@@ -106,8 +106,9 @@ final class AppModel {
             }
             return IMAPMailService(account: account, password: password)
         case .oauth2:
+            // Even with no tokens, connect: the provider throws signInRequired and the
+            // "Sign in again" banner appears, instead of silently showing the demo inbox.
             let store = KeychainMicrosoftTokenStore(account: account)
-            guard store.load() != nil else { return MockMailService() }
             return IMAPMailService(account: account, credentials: MicrosoftTokenProvider(store: store))
         }
     }
@@ -128,7 +129,8 @@ final class AppModel {
     func autoRefresh() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(300))
-            if !isDemo, !isLoading { await load() }
+            // While Microsoft needs a new sign-in, polling would only repeat the same refused login.
+            if !isDemo, !isLoading, !needsMicrosoftSignIn { await load() }
         }
     }
 
