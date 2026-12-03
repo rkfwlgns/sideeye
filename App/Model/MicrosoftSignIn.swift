@@ -33,7 +33,9 @@ private final class SignInSheet: NSObject, ASWebAuthenticationPresentationContex
             let session = ASWebAuthenticationSession(
                 url: url,
                 callback: .customScheme(MicrosoftOAuth.callbackScheme)
-            ) { callbackURL, error in
+            ) { @Sendable callbackURL, error in
+                // Called on a background queue. @Sendable keeps this closure from inheriting the
+                // main-actor isolation of `present`, which Swift 6 enforces with a crash.
                 if let callbackURL {
                     continuation.resume(returning: callbackURL)
                 } else if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
