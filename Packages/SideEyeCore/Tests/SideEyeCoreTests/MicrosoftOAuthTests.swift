@@ -58,6 +58,24 @@ struct MicrosoftOAuthTests {
         #expect(text.hasPrefix("SideEye works with personal Microsoft accounts like Outlook.com and Hotmail. Work and school accounts aren't supported yet."))
     }
 
+    @Test func transientMicrosoftErrorSaysTryAgain() {
+        let text = MicrosoftAuthError.microsoftError(code: "temporarily_unavailable", description: "busy").errorDescription ?? ""
+        #expect(text.hasPrefix("Microsoft sign-in didn't finish. Try again."))
+        #expect(!text.contains("Work and school"))
+    }
+
+    @Test func workAccountErrorCodeInDescriptionExplainsPersonalAccounts() {
+        let text = MicrosoftAuthError.microsoftError(code: "invalid_grant", description: "AADSTS50020: User account from identity provider does not exist in tenant").errorDescription ?? ""
+        #expect(text.contains("Work and school accounts aren't supported yet."))
+    }
+
+    @Test func setupMessageExplainsIMAPTurnedOff() {
+        #expect(MicrosoftOAuth.setupErrorMessage(for: IMAPError.oauthRejected)
+                == "Microsoft signed you in, but your mailbox didn't let SideEye in. In Outlook.com, open Settings → Mail → Forwarding and IMAP, turn on \"Let devices and apps use IMAP\", then sign in again.")
+        #expect(MicrosoftOAuth.setupErrorMessage(for: MicrosoftAuthError.cancelled) == nil)
+        #expect(MicrosoftOAuth.setupErrorMessage(for: IMAPError.timedOut) == IMAPError.timedOut.localizedDescription)
+    }
+
     @Test func decodesTokensAndUsername() throws {
         // id_token payload {"preferred_username":"me@hotmail.com"}, unsigned test token
         let idToken = "e30." + Data(#"{"preferred_username":"me@hotmail.com"}"#.utf8).base64URLEncodedString() + "."
