@@ -237,6 +237,12 @@ public enum IMAP {
 
     // MARK: - Writing commands
 
+    /// `AUTHENTICATE XOAUTH2` with the SASL initial response on the same line (RFC 4959).
+    /// Base64 can't contain line breaks, so this is always a single line. Never logged: it carries a token.
+    static func authenticateXOAUTH2Command(user: String, accessToken: String) -> String {
+        "AUTHENTICATE XOAUTH2 " + IMAPCredential.xoauth2(user: user, accessToken: accessToken)
+    }
+
     /// Quotes a string for use in a command. Returns nil for values IMAP can't carry in a quoted string.
     public static func quoted(_ value: String) -> String? {
         // Check scalars, not Characters: "\r\n" is a single Character in Swift.
