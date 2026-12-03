@@ -11,6 +11,7 @@ public enum IMAPError: Error, LocalizedError, Equatable {
     case timedOut
     case closed
     case invalidInput(String)
+    case oauthRejected
 
     public var errorDescription: String? {
         switch self {
@@ -21,6 +22,7 @@ public enum IMAPError: Error, LocalizedError, Equatable {
         case .timedOut: "The mail server took too long to answer."
         case .closed: "The mail server closed the connection."
         case .invalidInput(let what): "\(what) contains characters SideEye can't send to the mail server."
+        case .oauthRejected: "Microsoft didn't accept SideEye's sign-in."
         }
     }
 }
