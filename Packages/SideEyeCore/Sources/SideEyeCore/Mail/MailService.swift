@@ -31,7 +31,7 @@ public struct MailProviderPreset: Codable, Sendable, Hashable, Identifiable {
         trustedAuthServIDs: nil, archiveMailbox: "Archive", trashMailbox: "Trash")
 
     public static let outlook = MailProviderPreset(
-        id: "outlook", displayName: "Outlook.com / Microsoft 365", imapHost: "outlook.office365.com", imapPort: 993, auth: .oauth2,
+        id: "outlook", displayName: "Outlook.com / Hotmail", imapHost: "outlook.office365.com", imapPort: 993, auth: .oauth2,
         trustedAuthServIDs: nil, archiveMailbox: "Archive", trashMailbox: "Deleted Items")
 
     public static let all: [MailProviderPreset] = [.gmail, .yahoo, .outlook]

@@ -4,7 +4,7 @@ import Foundation
 /// Commands run one at a time over a single connection, which reconnects once if it drops.
 public actor IMAPMailService: MailService {
     private let account: MailAccount
-    private let password: String
+    private let credentials: any IMAPCredentialProvider
     private var connection: IMAPConnection?
     private var selectedMailbox: String?
     private var queueTail: Task<Void, Never>?
@@ -12,16 +12,24 @@ public actor IMAPMailService: MailService {
     /// Per-command timeout. Fetching 200 messages over a slow link can take a while.
     private let timeout: Duration = .seconds(90)
 
-    public init(account: MailAccount, password: String) {
+    public init(account: MailAccount, credentials: any IMAPCredentialProvider) {
         self.account = account
-        self.password = password
+        self.credentials = credentials
+    }
+
+    public init(account: MailAccount, password: String) {
+        self.init(account: account, credentials: PasswordCredentialProvider(password: password))
     }
 
     /// Logs in and out once. Used by the setup assistant before saving an account.
-    public static func testConnection(account: MailAccount, password: String) async throws {
-        let service = IMAPMailService(account: account, password: password)
+    public static func testConnection(account: MailAccount, credentials: any IMAPCredentialProvider) async throws {
+        let service = IMAPMailService(account: account, credentials: credentials)
         try await service.serialized { try await service.withConnection { _ in } }
         await service.disconnect()
+    }
+
+    public static func testConnection(account: MailAccount, password: String) async throws {
+        try await testConnection(account: account, credentials: PasswordCredentialProvider(password: password))
     }
 
     public func disconnect() async {
@@ -132,17 +140,38 @@ public actor IMAPMailService: MailService {
 
     private func loggedIn() async throws -> IMAPConnection {
         if let connection { return connection }
-        guard let user = IMAP.quoted(account.emailAddress) else { throw IMAPError.invalidInput("The email address") }
-        guard let pass = IMAP.quoted(password) else { throw IMAPError.invalidInput("The app password") }
+        // An OAuth rejection gets exactly one more try, with a freshly refreshed token.
+        let new = try await withOAuthRetry(credentials) { credential in
+            try await self.logIn(with: credential)
+        }
+        connection = new
+        return new
+    }
+
+    /// Opens a connection and logs in with LOGIN (app password) or AUTHENTICATE XOAUTH2 (Microsoft).
+    private func logIn(with credential: IMAPCredential) async throws -> IMAPConnection {
+        let command: String
+        switch credential {
+        case .password(let password):
+            guard let user = IMAP.quoted(account.emailAddress) else { throw IMAPError.invalidInput("The email address") }
+            guard let pass = IMAP.quoted(password) else { throw IMAPError.invalidInput("The app password") }
+            command = "LOGIN \(user) \(pass)"
+        case .oauthAccessToken(let token):
+            // Control characters would let the address break out of its SASL field.
+            guard !account.emailAddress.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
+                throw IMAPError.invalidInput("The email address")
+            }
+            command = IMAP.authenticateXOAUTH2Command(user: account.emailAddress, accessToken: token)
+        }
 
         let new = IMAPConnection(host: account.preset.imapHost, port: account.preset.imapPort)
         try await new.open()
-        let result = try await new.run("LOGIN \(user) \(pass)")
+        let result = try await new.run(command)
         guard result.status == .ok else {
             await new.cancel()
+            if case .oauthAccessToken = credential { throw IMAPError.oauthRejected }
             throw IMAPError.authenticationFailed(result.text)
         }
-        connection = new
         return new
     }
 
