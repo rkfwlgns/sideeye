@@ -1,0 +1,82 @@
+import Foundation
+import Testing
+@testable import SideEyeCore
+
+@Suite("Microsoft OAuth")
+struct MicrosoftOAuthTests {
+
+    @Test func pkceMatchesRFC7636Vector() {
+        #expect(MicrosoftOAuth.PKCE.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+                == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+    }
+
+    @Test func pkceVerifierIsLongAndURLSafe() {
+        let v = MicrosoftOAuth.PKCE.make().verifier
+        #expect((43...128).contains(v.count))
+        #expect(v.allSatisfy { $0.isLetter || $0.isNumber || "-._~".contains($0) })
+    }
+
+    @Test func authorizeURLHasEveryParameter() throws {
+        let pkce = MicrosoftOAuth.PKCE(verifier: "v", challenge: "c")
+        let url = MicrosoftOAuth.authorizeURL(pkce: pkce, state: "s1", loginHint: "me@hotmail.com")
+        let items = Dictionary(uniqueKeysWithValues: try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems).map { ($0.name, $0.value ?? "") })
+        #expect(url.host() == "login.microsoftonline.com")
+        #expect(url.path() == "/consumers/oauth2/v2.0/authorize")
+        #expect(items["response_type"] == "code")
+        #expect(items["redirect_uri"] == "io.github.rkfwlgns.sideeye://oauth/microsoft")
+        #expect(items["scope"] == "openid profile offline_access https://outlook.office.com/IMAP.AccessAsUser.All")
+        #expect(items["code_challenge"] == "c" && items["code_challenge_method"] == "S256")
+        #expect(items["state"] == "s1" && items["login_hint"] == "me@hotmail.com")
+        #expect(items["prompt"] == "select_account")
+        #expect(items["client_id"] == MicrosoftOAuthConfig.clientID)
+    }
+
+    @Test func callbackReturnsCode() throws {
+        let url = URL(string: "io.github.rkfwlgns.sideeye://oauth/microsoft?code=abc&state=s1")!
+        #expect(try MicrosoftOAuth.authorizationCode(from: url, expectedState: "s1") == "abc")
+    }
+
+    @Test func callbackRejectsWrongState() {
+        let url = URL(string: "io.github.rkfwlgns.sideeye://oauth/microsoft?code=abc&state=evil")!
+        #expect(throws: MicrosoftAuthError.stateMismatch) { try MicrosoftOAuth.authorizationCode(from: url, expectedState: "s1") }
+    }
+
+    @Test func callbackAccessDeniedIsCancelled() {   // Review Focus 4
+        let url = URL(string: "io.github.rkfwlgns.sideeye://oauth/microsoft?error=access_denied&state=s1")!
+        #expect(throws: MicrosoftAuthError.cancelled) { try MicrosoftOAuth.authorizationCode(from: url, expectedState: "s1") }
+    }
+
+    @Test func callbackOtherErrorCarriesCode() {     // Review Focus 5
+        let url = URL(string: "io.github.rkfwlgns.sideeye://oauth/microsoft?error=invalid_request&error_description=AADSTS50020%3A%20work&state=s1")!
+        #expect(throws: MicrosoftAuthError.microsoftError(code: "invalid_request", description: "AADSTS50020: work")) {
+            try MicrosoftOAuth.authorizationCode(from: url, expectedState: "s1")
+        }
+    }
+
+    @Test func microsoftErrorMessageExplainsPersonalAccounts() {
+        let text = MicrosoftAuthError.microsoftError(code: "invalid_request", description: "x").errorDescription ?? ""
+        #expect(text.hasPrefix("SideEye works with personal Microsoft accounts like Outlook.com and Hotmail. Work and school accounts aren't supported yet."))
+    }
+
+    @Test func decodesTokensAndUsername() throws {
+        // id_token payload {"preferred_username":"me@hotmail.com"}, unsigned test token
+        let idToken = "e30." + Data(#"{"preferred_username":"me@hotmail.com"}"#.utf8).base64URLEncodedString() + "."
+        let json = #"{"access_token":"A","refresh_token":"R","expires_in":3600,"id_token":"\#(idToken)"}"#
+        let now = Date(timeIntervalSince1970: 1_000)
+        let (tokens, user) = try MicrosoftOAuth.decodeTokens(Data(json.utf8), status: 200, previousRefreshToken: nil, now: now)
+        #expect(tokens == MicrosoftTokens(accessToken: "A", refreshToken: "R", expiresAt: Date(timeIntervalSince1970: 4_600)))
+        #expect(user == "me@hotmail.com")
+    }
+
+    @Test func keepsPreviousRefreshTokenWhenNoneReturned() throws {
+        let (tokens, _) = try MicrosoftOAuth.decodeTokens(Data(#"{"access_token":"A2","expires_in":60}"#.utf8),
+                                                          status: 200, previousRefreshToken: "R1", now: .now)
+        #expect(tokens.refreshToken == "R1")
+    }
+
+    @Test func invalidGrantMeansSignInRequired() {
+        #expect(throws: MicrosoftAuthError.signInRequired) {
+            try MicrosoftOAuth.decodeTokens(Data(#"{"error":"invalid_grant"}"#.utf8), status: 400, previousRefreshToken: "R", now: .now)
+        }
+    }
+}
