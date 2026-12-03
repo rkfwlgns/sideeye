@@ -25,6 +25,11 @@ enum AccountStore {
         if let password, !password.isEmpty {
             try KeychainStore.set(password, for: passwordKeychainAccount(for: account))
         }
+        // Switching provider leaves the other kind of secret behind; delete it.
+        switch account.preset.auth {
+        case .appPassword: try KeychainStore.set(nil, for: tokenKeychainAccount(for: account))
+        case .oauth2: try KeychainStore.set(nil, for: passwordKeychainAccount(for: account))
+        }
         let data = try JSONEncoder().encode(account)
         UserDefaults.standard.set(data, forKey: accountKey)
     }

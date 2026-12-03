@@ -29,7 +29,7 @@ SideEye side-eyes email for a living, so it has to read hostile input safely. Ev
 | T5 | **Look-alike and homoglyph domains** | Skeleton normalization (digits, Cyrillic/Greek look-alikes, `rn`→`m`), edit distance, brand-plus-keyword combos, brand-as-subdomain |
 | T6 | **Malicious attachments** | Never opened automatically; double extensions, executables, macro documents, HTML/SVG attachments flagged; SHA-256 computed for future hash lookups |
 | T7 | **Parser abuse**: deep MIME nesting, huge bodies, hostile IMAP responses | Recursion depth cap; LLM input truncated; IMAP fetches capped at 512 KB per message and 32 MB per response; malformed server data throws instead of crashing; command arguments with line breaks are refused (no command injection) |
-| T8 | **Credential theft** | Secrets only in Keychain; never logged; App Sandbox with outgoing network only; hardened runtime |
+| T8 | **Credential theft** | Secrets only in Keychain; never logged; App Sandbox with outgoing network only; hardened runtime; Microsoft OAuth tokens in Keychain; sign-in in the system browser sheet with PKCE, so SideEye never sees the Microsoft password |
 | T9 | **Accidental mailbox changes** | IMAP fetches use `BODY.PEEK`; the engine never takes actions, only the user does |
 | T10 | **Privacy leakage to third parties** | AI and Safe Browsing off by default and opt-in with the user's own keys; local Ollama option; no telemetry |
 | T11 | **Brand abuse**: real brand services used to send scams (e.g. a fake invoice through PayPal) | Verified-sender trust only limits AI-only flags (AI needs 90%+ confidence, capped at Kinda sus); rule hard hits still apply in full; free-mail and shared-sending domains are never verified |

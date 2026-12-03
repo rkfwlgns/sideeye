@@ -31,6 +31,8 @@ struct SetupAssistantView: View {
     @State private var emailSkipped = false
     @State private var emailError: String?
     @State private var testingConnection = false
+    /// The Microsoft account whose tokens are saved and whose connection test passed.
+    @State private var microsoftAccount: MailAccount?
 
     // AI drafts (committed to settings and the Keychain on Continue)
     @State private var aiKind: LLMProviderKind = .none
@@ -110,19 +112,28 @@ struct SetupAssistantView: View {
 
             Picker("Provider", selection: $presetID) {
                 ForEach(MailProviderPreset.all) { preset in
-                    Text(preset.auth == .oauth2 ? "\(preset.displayName) (coming soon)" : preset.displayName)
+                    let comingSoon = preset.auth == .oauth2 && !MicrosoftOAuthConfig.isConfigured
+                    Text(comingSoon ? "\(preset.displayName) (coming soon)" : preset.displayName)
                         .tag(preset.id)
-                        .selectionDisabled(preset.auth == .oauth2)
+                        .selectionDisabled(comingSoon)
                 }
             }
             .pickerStyle(.radioGroup)
 
-            AppPasswordInstructions(preset: preset)
+            if preset.auth == .oauth2 {
+                MicrosoftSignInCard(signedInAddress: microsoftAccount?.emailAddress, isBusy: testingConnection) {
+                    Task { await signInWithMicrosoft() }
+                }
+            } else {
+                AppPasswordInstructions(preset: preset)
+            }
 
             Form {
                 TextField("Email address", text: $emailAddress, prompt: Text("you@example.com"))
                     .textContentType(.emailAddress)
-                SecureField("\(preset.displayName) app password", text: $appPassword, prompt: Text(passwordPrompt))
+                if preset.auth == .appPassword {
+                    SecureField("\(preset.displayName) app password", text: $appPassword, prompt: Text(passwordPrompt))
+                }
             }
             .formStyle(.grouped)
             .padding(.horizontal, -20)
@@ -139,6 +150,7 @@ struct SetupAssistantView: View {
                         try model.removeAccount()
                         emailAddress = ""
                         appPassword = ""
+                        microsoftAccount = nil
                     } catch {
                         emailError = error.localizedDescription
                     }
@@ -337,7 +349,7 @@ struct SetupAssistantView: View {
             }
             Button(step == .done ? (personality.isFun ? "Start Side-Eyeing" : "Start Using SideEye") : "Continue") { advance() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(testingConnection)
+                .disabled(testingConnection || (step == .email && preset.auth == .oauth2 && microsoftAccount == nil))
                 .buttonStyle(.borderedProminent)
         }
     }
@@ -368,9 +380,20 @@ struct SetupAssistantView: View {
         // Google shows app passwords in groups of four separated by spaces; the spaces aren't part of it.
         let password = appPassword.filter { !$0.isWhitespace }
 
-        guard preset.auth == .appPassword else {
-            emailError = "\(preset.displayName) sign-in isn't available yet. Pick another provider or Skip."
-            return false
+        if preset.auth == .oauth2 {
+            // Sign-in already saved the tokens and tested the connection.
+            guard let account = microsoftAccount else {
+                emailError = "Sign in with Microsoft first, or Skip."
+                return false
+            }
+            do {
+                try model.saveAccount(account, password: nil)
+                emailError = nil
+                return true
+            } catch {
+                emailError = "Couldn't save to the Keychain: \(error.localizedDescription)"
+                return false
+            }
         }
         guard Self.looksLikeEmail(address) else {
             emailError = "That doesn't look like an email address."
@@ -408,6 +431,34 @@ struct SetupAssistantView: View {
         } catch {
             emailError = "Couldn't save to the Keychain: \(error.localizedDescription)"
             return false
+        }
+    }
+
+    /// Opens Microsoft's sign-in sheet, stores the tokens, and checks that the mailbox opens.
+    private func signInWithMicrosoft() async {
+        let typed = emailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        emailError = nil
+        testingConnection = true
+        defer { testingConnection = false }
+        do {
+            let (tokens, username) = try await MicrosoftSignIn.run(loginHint: typed.isEmpty ? nil : typed)
+            let address = (username?.isEmpty == false ? username : nil) ?? typed
+            guard Self.looksLikeEmail(address) else {
+                emailError = "That doesn't look like an email address."
+                return
+            }
+            var account = model.account ?? MailAccount(emailAddress: address, preset: preset)
+            account.emailAddress = address
+            account.preset = preset
+            let store = KeychainMicrosoftTokenStore(account: account)
+            try store.save(tokens)
+            try await IMAPMailService.testConnection(account: account, credentials: MicrosoftTokenProvider(store: store))
+            emailAddress = address
+            microsoftAccount = account
+        } catch MicrosoftAuthError.cancelled {
+            // Closing the sheet isn't an error: stay on this step quietly.
+        } catch {
+            emailError = error.localizedDescription
         }
     }
 
@@ -450,6 +501,9 @@ struct SetupAssistantView: View {
         if let account = model.account {
             presetID = account.preset.id
             emailAddress = account.emailAddress
+            if account.preset.auth == .oauth2, AccountStore.hasCredentials(for: account), !model.needsMicrosoftSignIn {
+                microsoftAccount = account
+            }
         }
         if model.setupOpensOnEmail {
             model.setupOpensOnEmail = false
@@ -584,7 +638,7 @@ private struct AppPasswordInstructions: View {
                     Text("3. Copy the password and paste it below.")
                     Link("Open Yahoo Account security", destination: URL(string: "https://login.yahoo.com/account/security")!)
                 default:
-                    Text("\(preset.displayName) requires signing in through Microsoft in your browser. That's coming in a later version.")
+                    EmptyView()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
