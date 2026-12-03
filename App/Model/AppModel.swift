@@ -58,6 +58,16 @@ final class AppModel {
     /// demo inbox until the IMAP service exists.
     private(set) var account: MailAccount? = AccountStore.load()
     var isShowingSetup = false
+    /// Set when the setup assistant should open straight on the email step (to sign in again).
+    var setupOpensOnEmail = false
+    /// True after Microsoft refused the saved sign-in (revoked, password changed, or expired).
+    private(set) var needsMicrosoftSignIn = false
+
+    /// Opens the setup assistant on the email step so the user can sign in to Microsoft again.
+    func signInAgain() {
+        setupOpensOnEmail = true
+        isShowingSetup = true
+    }
 
     private static let setupSeenKey = "setup.hasBeenShown"
 
@@ -81,23 +91,32 @@ final class AppModel {
         switchService()
     }
 
-    /// Real mail once an account with a saved app password exists; the demo inbox otherwise.
+    /// Real mail once an account with a saved app password or Microsoft sign-in exists; the demo inbox otherwise.
     private var service: any MailService = AppModel.makeService(for: AccountStore.load())
     private let mailbox = "INBOX"
 
     var isDemo: Bool { service is MockMailService }
 
     private static func makeService(for account: MailAccount?) -> any MailService {
-        guard let account, let password = KeychainStore.get(AccountStore.passwordKeychainAccount(for: account)) else {
-            return MockMailService()
+        guard let account else { return MockMailService() }
+        switch account.preset.auth {
+        case .appPassword:
+            guard let password = KeychainStore.get(AccountStore.passwordKeychainAccount(for: account)) else {
+                return MockMailService()
+            }
+            return IMAPMailService(account: account, password: password)
+        case .oauth2:
+            let store = KeychainMicrosoftTokenStore(account: account)
+            guard store.load() != nil else { return MockMailService() }
+            return IMAPMailService(account: account, credentials: MicrosoftTokenProvider(store: store))
         }
-        return IMAPMailService(account: account, password: password)
     }
 
     /// Drops the old mailbox's state and loads the new one.
     private func switchService() {
         if let old = service as? IMAPMailService { Task { await old.disconnect() } }
         service = Self.makeService(for: account)
+        needsMicrosoftSignIn = false
         items = []
         verdicts = [:]
         locations = [:]
@@ -114,6 +133,11 @@ final class AppModel {
     }
 
     private func report(_ error: any Error) {
+        // A refused Microsoft sign-in gets the "Sign in again" banner instead of an alert.
+        if error as? MicrosoftAuthError == .signInRequired || error as? IMAPError == .oauthRejected {
+            needsMicrosoftSignIn = true
+            return
+        }
         errorMessage = error.localizedDescription
     }
 
@@ -166,8 +190,9 @@ final class AppModel {
             }
             items = fetched + moved
             errorMessage = nil
+            needsMicrosoftSignIn = false
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             return
         }
 

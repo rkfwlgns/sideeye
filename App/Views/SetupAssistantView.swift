@@ -162,7 +162,7 @@ struct SetupAssistantView: View {
     }
 
     private var passwordPrompt: String {
-        if let account = model.account, account.preset.id == presetID, AccountStore.hasPassword(for: account) {
+        if let account = model.account, account.preset.id == presetID, AccountStore.hasCredentials(for: account) {
             return "Saved in Keychain"
         }
         return preset.id == "gmail" ? "16 letters from Google" : "From \(preset.displayName)"
@@ -382,7 +382,7 @@ struct SetupAssistantView: View {
         account.emailAddress = address
         account.preset = preset
 
-        let hasSavedPassword = !switchingProvider && AccountStore.hasPassword(for: account)
+        let hasSavedPassword = !switchingProvider && AccountStore.hasCredentials(for: account)
         guard !password.isEmpty || hasSavedPassword else {
             emailError = "Paste the app password from \(preset.displayName)."
             return false
@@ -450,6 +450,10 @@ struct SetupAssistantView: View {
         if let account = model.account {
             presetID = account.preset.id
             emailAddress = account.emailAddress
+        }
+        if model.setupOpensOnEmail {
+            model.setupOpensOnEmail = false
+            step = .email
         }
         aiKind = LLMProviderKind(rawValue: UserDefaults.standard.string(forKey: SettingsKey.llmProvider) ?? "") ?? .none
         loadAIDrafts()
