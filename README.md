@@ -28,11 +28,11 @@ Every verdict comes with **the receipts**: plain-language reasons like *"It show
 
 ## Get started
 
-You need a Mac with **macOS 26 Tahoe** or later, and a **Gmail** or **Yahoo Mail** account.
+You need a Mac with **macOS 26 Tahoe** or later, and a **Gmail**, **Yahoo Mail**, or **Outlook.com / Hotmail** account.
 
 1. **Download** `SideEye-0.1.0.dmg` from [Releases](https://github.com/rkfwlgns/sideeye/releases), open it, and drag **SideEye** onto the **Applications** folder.
 2. **Open it.** macOS will say it can't check the app for malware, because SideEye isn't registered with Apple yet (that costs $99 a year, and it's on the list). Click **Done**, open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once.
-3. **Follow the Setup Assistant.** It shows you how to get an *app password* from Google or Yahoo (a separate password just for SideEye that you can cancel anytime), checks that it works, and loads your inbox.
+3. **Follow the Setup Assistant.** It shows you how to get an *app password* from Google or Yahoo (a separate password just for SideEye that you can cancel anytime), or lets you sign in with Microsoft for Outlook.com, Hotmail, Live, and MSN. It checks that it works and loads your inbox.
 
 Want a look first? Skip the email step and SideEye shows a demo inbox with every kind of verdict.
 
@@ -66,7 +66,7 @@ In the app, **Help → How SideEye Works** explains it all, and the **?** next t
 
 ## What it can't do (yet)
 
-- **Outlook.com and Microsoft 365** are coming. Microsoft requires its own sign-in page, which takes more work.
+- **Work and school Microsoft accounts** (Microsoft 365) aren't supported yet. Personal Outlook.com and Hotmail accounts work.
 - **No sending yet.** v0.1 is for reading and sorting. Writing and replying are next.
 - **Mail moves one way.** You can move mail out of the inbox, but not back in from SideEye. Use your provider's website for that.
 - **No filter is perfect.** When money, passwords, or urgency are involved, check with the sender another way.

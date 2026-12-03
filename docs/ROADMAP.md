@@ -15,7 +15,7 @@
 - [ ] Browse Archive/Quarantine/Trash on the server, and move mail back to the inbox
 - [x] Setup Assistant: first-run guided setup for email (Gmail, Yahoo app passwords) and AI provider, with key test; opens from the sidebar and Help menu
 - [x] Account setup: verify Gmail and Yahoo credentials with a live IMAP connection test
-- [ ] Outlook.com / Microsoft 365 OAuth (Entra public client, system browser sign-in, XOAUTH2)
+- [x] Outlook.com / Hotmail (personal Microsoft accounts) via OAuth
 - [x] Inbox actions over IMAP: read/unread, flag, archive, move, delete to Trash, Quarantine folder (created on first use)
 - [ ] Local cache (SQLite + full-text search) and search over it
 - [ ] Automatic threat feed refresh every few hours
