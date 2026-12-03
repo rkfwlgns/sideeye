@@ -63,4 +63,16 @@ struct IMAPProtocolTests {
         #expect(IMAP.quoted(#"pa"ss\word"#) == #""pa\"ss\\word""#)
         #expect(IMAP.quoted("bad\r\nA2 DELETE INBOX") == nil)
     }
+
+    @Test func outlookPresetIsPersonalOnly() {
+        #expect(MailProviderPreset.outlook.displayName == "Outlook.com / Hotmail")
+        #expect(MailProviderPreset.outlook.id == "outlook")
+        #expect(MailProviderPreset.outlook.auth == .oauth2)
+    }
+
+    @Test func authenticateCommandIsSingleLineSASLIR() {
+        let cmd = IMAP.authenticateXOAUTH2Command(user: "me@hotmail.com", accessToken: "tok")
+        #expect(cmd == "AUTHENTICATE XOAUTH2 " + IMAPCredential.xoauth2(user: "me@hotmail.com", accessToken: "tok"))
+        #expect(!cmd.contains("\r") && !cmd.contains("\n"))
+    }
 }
