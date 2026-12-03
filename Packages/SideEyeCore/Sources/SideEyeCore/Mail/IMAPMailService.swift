@@ -50,7 +50,7 @@ public actor IMAPMailService: MailService {
                 guard exists > 0, limit > 0 else { return [] }
                 let low = max(1, exists - limit + 1)
                 let result = try await self.check(
-                    connection.run("FETCH \(low):\(exists) (UID FLAGS BODY.PEEK[]<0.\(IMAP.fetchByteLimit)>)"),
+                    connection.run("FETCH \(low):\(exists) (UID FLAGS INTERNALDATE BODY.PEEK[]<0.\(IMAP.fetchByteLimit)>)"),
                     command: "FETCH")
                 return self.items(from: result.untagged)
             }
@@ -199,7 +199,8 @@ public actor IMAPMailService: MailService {
             let message = MessageParser.parse(body, fallbackID: "uid-\(uid)", options: options)
             return MailboxItem(uid: uid, message: message,
                                isRead: attrs.flags.contains { $0.caseInsensitiveCompare("\\Seen") == .orderedSame },
-                               isFlagged: attrs.flags.contains { $0.caseInsensitiveCompare("\\Flagged") == .orderedSame })
+                               isFlagged: attrs.flags.contains { $0.caseInsensitiveCompare("\\Flagged") == .orderedSame },
+                               receivedAt: attrs.receivedAt)
         }
         return items.sorted { $0.uid > $1.uid }
     }

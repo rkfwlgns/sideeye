@@ -99,6 +99,22 @@ struct SetupAssistantView: View {
                 .foregroundStyle(.secondary)
                 .padding(.top, 8)
 
+            if let account = model.account {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Connected as \(account.emailAddress) (\(account.preset.displayName))",
+                              systemImage: "person.crop.circle.badge.checkmark")
+                            .font(.headline)
+                        Text("Continue signs you out of this account so you can set up again. Your mail stays where it is; SideEye only forgets the sign-in.")
+                            .foregroundStyle(.secondary)
+                        Button("Keep this account, just change AI settings") { step = .ai }
+                            .buttonStyle(.link)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(4)
+                }
+            }
+
             Toggle("Keep it professional (plain wording, still mascot). Good for work Macs.", isOn: Binding(
                 get: { personalityRaw == Personality.professional.rawValue },
                 set: { personalityRaw = ($0 ? Personality.professional : .sideEye).rawValue }))
@@ -373,6 +389,7 @@ struct SetupAssistantView: View {
     private func advance() {
         switch step {
         case .welcome:
+            signOutForFreshSetup()
             go(1)
         case .email:
             Task {
@@ -443,6 +460,21 @@ struct SetupAssistantView: View {
         } catch {
             emailError = "Couldn't save to the Keychain: \(error.localizedDescription)"
             return false
+        }
+    }
+
+    /// Running setup again starts from a clean slate: sign out of the saved account (its app password
+    /// or Microsoft tokens are deleted from the Keychain). "Keep this account" skips this.
+    private func signOutForFreshSetup() {
+        guard model.account != nil else { return }
+        do {
+            try model.removeAccount()
+            emailAddress = ""
+            appPassword = ""
+            microsoftAccount = nil
+            emailError = nil
+        } catch {
+            emailError = "Couldn't sign out: \(error.localizedDescription)"
         }
     }
 

@@ -62,6 +62,15 @@ Then, if you turn it on, **AI** reads each email for scams the checks can't see,
 
 Use **Ollama** to run the AI free on your own Mac, where nothing leaves your computer, or bring your own **Anthropic** or **OpenAI** key.
 
+### Light on purpose
+
+SideEye is built to cost you as little as possible: data, battery, and AI bills.
+
+- **It looks at your newest 365 emails**, not your whole mailbox, and reads only the first 512 KB of each one.
+- **Every one of them gets the quick checks.** They run on your Mac and cost nothing.
+- **Only the past 7 days' mail gets the deep scan** (scam-list lookups and AI), because that's the mail you're about to act on. Older mail keeps its quick-check verdict, and you can rescan any email by hand.
+- **"The past 7 days" means when your email provider received it**, not the date the sender wrote on it, so a scammer can't backdate an email to dodge the deep scan.
+
 In the app, **Help → How SideEye Works** explains it all, and the **?** next to any finding tells you why it matters. The nerdy version, with every rule and its points, is in [How SideEye scores email](docs/HOW_SCORING_WORKS.md).
 
 ## What it can't do (yet)
