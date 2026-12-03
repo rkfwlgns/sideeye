@@ -58,14 +58,17 @@ public struct MailboxItem: Sendable, Hashable, Identifiable {
     public var message: EmailMessage
     public var isRead: Bool
     public var isFlagged: Bool
+    /// When the mail server received it. Nil for the demo inbox.
+    public var receivedAt: Date?
 
     public var id: String { message.id }
 
-    public init(uid: UInt32, message: EmailMessage, isRead: Bool, isFlagged: Bool) {
+    public init(uid: UInt32, message: EmailMessage, isRead: Bool, isFlagged: Bool, receivedAt: Date? = nil) {
         self.uid = uid
         self.message = message
         self.isRead = isRead
         self.isFlagged = isFlagged
+        self.receivedAt = receivedAt
     }
 }
 

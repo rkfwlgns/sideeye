@@ -183,7 +183,7 @@ final class AppModel {
         isLoading = true
         defer { isLoading = false }
         do {
-            let fetched = try await service.fetchRecent(mailbox: mailbox, limit: 200)
+            let fetched = try await service.fetchRecent(mailbox: mailbox, limit: ScanPolicy.inboxLimit)
             // Keep messages moved out of the inbox this session, so Archive/Quarantine/Trash still show them.
             let fetchedIDs = Set(fetched.map(\.id))
             let moved = items.filter { (locations[$0.id] ?? .inbox) != .inbox && !fetchedIDs.contains($0.id) }
@@ -205,9 +205,11 @@ final class AppModel {
             verdicts[item.id] = analyzer.quickVerdict(for: item.message)
         }
 
-        // Then reputation + LLM, which may hit the network.
+        // Then reputation + LLM, which may hit the network and cost money: only for the past week's mail.
+        // Older mail keeps its local verdict and can still be rescanned by hand.
         guard analyzer.llm != nil || !analyzer.reputation.isEmpty else { return }
-        for item in new {
+        let now = Date.now
+        for item in new where ScanPolicy.wantsDeepScan(item, now: now) {
             deepScanInProgress.insert(item.id)
             let verdict = await analyzer.analyze(item.message)
             verdicts[item.id] = verdict
