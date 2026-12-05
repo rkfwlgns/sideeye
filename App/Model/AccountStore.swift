@@ -2,12 +2,17 @@ import Foundation
 import SideEyeCore
 
 /// Persists the mail account. Non-secret details (address, provider) go to UserDefaults;
-/// the app password goes to the Keychain only.
+/// the app password or Microsoft tokens go to the Keychain only.
 enum AccountStore {
     private static let accountKey = "mail.account"
 
     static func passwordKeychainAccount(for account: MailAccount) -> String {
         "mail.\(account.id.uuidString).appPassword"
+    }
+
+    /// Microsoft OAuth tokens (JSON), kept apart from any app password.
+    static func tokenKeychainAccount(for account: MailAccount) -> String {
+        "mail.\(account.id.uuidString).oauth"
     }
 
     static func load() -> MailAccount? {
@@ -20,16 +25,26 @@ enum AccountStore {
         if let password, !password.isEmpty {
             try KeychainStore.set(password, for: passwordKeychainAccount(for: account))
         }
+        // Switching provider leaves the other kind of secret behind; delete it.
+        switch account.preset.auth {
+        case .appPassword: try KeychainStore.set(nil, for: tokenKeychainAccount(for: account))
+        case .oauth2: try KeychainStore.set(nil, for: passwordKeychainAccount(for: account))
+        }
         let data = try JSONEncoder().encode(account)
         UserDefaults.standard.set(data, forKey: accountKey)
     }
 
     static func remove(_ account: MailAccount) throws {
         try KeychainStore.set(nil, for: passwordKeychainAccount(for: account))
+        try KeychainStore.set(nil, for: tokenKeychainAccount(for: account))
         UserDefaults.standard.removeObject(forKey: accountKey)
     }
 
-    static func hasPassword(for account: MailAccount) -> Bool {
-        KeychainStore.has(passwordKeychainAccount(for: account))
+    /// Whether the account can sign in: an app password or Microsoft tokens, depending on the provider.
+    static func hasCredentials(for account: MailAccount) -> Bool {
+        switch account.preset.auth {
+        case .appPassword: KeychainStore.has(passwordKeychainAccount(for: account))
+        case .oauth2: KeychainStore.has(tokenKeychainAccount(for: account))
+        }
     }
 }

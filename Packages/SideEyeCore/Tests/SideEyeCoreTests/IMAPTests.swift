@@ -63,4 +63,50 @@ struct IMAPProtocolTests {
         #expect(IMAP.quoted(#"pa"ss\word"#) == #""pa\"ss\\word""#)
         #expect(IMAP.quoted("bad\r\nA2 DELETE INBOX") == nil)
     }
+
+    @Test func outlookPresetIsPersonalOnly() {
+        #expect(MailProviderPreset.outlook.displayName == "Outlook.com / Hotmail")
+        #expect(MailProviderPreset.outlook.id == "outlook")
+        #expect(MailProviderPreset.outlook.auth == .oauth2)
+    }
+
+    @Test func authenticateCommandIsSingleLineSASLIR() {
+        let cmd = IMAP.authenticateXOAUTH2Command(user: "me@hotmail.com", accessToken: "tok")
+        #expect(cmd == "AUTHENTICATE XOAUTH2 " + IMAPCredential.xoauth2(user: "me@hotmail.com", accessToken: "tok"))
+        #expect(!cmd.contains("\r") && !cmd.contains("\n"))
+    }
+}
+
+@Suite("Scan policy")
+struct ScanPolicyTests {
+    private func item(receivedAt: Date?) -> MailboxItem {
+        MailboxItem(uid: 1, message: MessageParser.parse(Data("Subject: hi\r\n\r\nbody".utf8), fallbackID: "x"),
+                    isRead: false, isFlagged: false, receivedAt: receivedAt)
+    }
+
+    @Test func inboxLimitIs365() {
+        #expect(ScanPolicy.inboxLimit == 365)
+    }
+
+    @Test func deepScansMailReceivedInThePastWeek() {
+        let now = Date(timeIntervalSince1970: 10_000_000)
+        #expect(ScanPolicy.wantsDeepScan(item(receivedAt: now.addingTimeInterval(-6 * 86_400)), now: now))
+        #expect(!ScanPolicy.wantsDeepScan(item(receivedAt: now.addingTimeInterval(-8 * 86_400)), now: now))
+    }
+
+    @Test func unknownReceiveTimeIsDeepScanned() {   // never let missing data skip the check
+        #expect(ScanPolicy.wantsDeepScan(item(receivedAt: nil), now: .now))
+    }
+
+    @Test func parsesInternalDate() {
+        #expect(IMAP.parseInternalDate("17-Jul-1996 02:44:25 -0700") == Date(timeIntervalSince1970: 837_596_665))
+        #expect(IMAP.parseInternalDate(" 3-Dec-2026 01:02:03 +0000") == Date(timeIntervalSince1970: 1_796_259_723))
+        #expect(IMAP.parseInternalDate("not a date") == nil)
+    }
+
+    @Test func fetchReadsInternalDate() throws {
+        let response = Array("* 1 FETCH (UID 7 INTERNALDATE \"17-Jul-1996 02:44:25 -0700\" FLAGS (\\Seen))\r\n".utf8)
+        guard case .fetch(_, let attrs) = try IMAP.parseResponse(response) else { Issue.record("not a fetch"); return }
+        #expect(attrs.receivedAt == Date(timeIntervalSince1970: 837_596_665))
+    }
 }

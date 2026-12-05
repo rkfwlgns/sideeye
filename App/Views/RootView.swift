@@ -14,6 +14,9 @@ struct RootView: View {
         } content: {
             MessageListView()
                 .navigationSplitViewColumnWidth(min: 320, ideal: 380)
+                .safeAreaInset(edge: .top) {
+                    if model.needsMicrosoftSignIn { MicrosoftSignInBanner() }
+                }
         } detail: {
             if let item = model.selectedItem {
                 MessageDetailView(item: item)
@@ -262,5 +265,26 @@ struct MessageActions: View {
         Button("Move to Inbox") { model.move(item, to: .inbox) }
         Divider()
         Button("Delete", role: .destructive) { model.move(item, to: .trash) }
+    }
+}
+
+/// Shown above the inbox when Microsoft stops accepting the saved sign-in.
+struct MicrosoftSignInBanner: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.badge.key")
+                .foregroundStyle(.orange)
+            Text("Your Microsoft sign-in expired.")
+                .font(.callout.weight(.medium))
+            Spacer(minLength: 8)
+            Button("Sign in again") { model.signInAgain() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.orange.opacity(0.12))
     }
 }

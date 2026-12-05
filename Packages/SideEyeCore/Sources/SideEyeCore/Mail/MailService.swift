@@ -31,7 +31,7 @@ public struct MailProviderPreset: Codable, Sendable, Hashable, Identifiable {
         trustedAuthServIDs: nil, archiveMailbox: "Archive", trashMailbox: "Trash")
 
     public static let outlook = MailProviderPreset(
-        id: "outlook", displayName: "Outlook.com / Microsoft 365", imapHost: "outlook.office365.com", imapPort: 993, auth: .oauth2,
+        id: "outlook", displayName: "Outlook.com / Hotmail", imapHost: "outlook.office365.com", imapPort: 993, auth: .oauth2,
         trustedAuthServIDs: nil, archiveMailbox: "Archive", trashMailbox: "Deleted Items")
 
     public static let all: [MailProviderPreset] = [.gmail, .yahoo, .outlook]
@@ -58,14 +58,17 @@ public struct MailboxItem: Sendable, Hashable, Identifiable {
     public var message: EmailMessage
     public var isRead: Bool
     public var isFlagged: Bool
+    /// When the mail server received it. Nil for the demo inbox.
+    public var receivedAt: Date?
 
     public var id: String { message.id }
 
-    public init(uid: UInt32, message: EmailMessage, isRead: Bool, isFlagged: Bool) {
+    public init(uid: UInt32, message: EmailMessage, isRead: Bool, isFlagged: Bool, receivedAt: Date? = nil) {
         self.uid = uid
         self.message = message
         self.isRead = isRead
         self.isFlagged = isFlagged
+        self.receivedAt = receivedAt
     }
 }
 

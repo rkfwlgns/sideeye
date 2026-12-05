@@ -31,6 +31,8 @@ struct SetupAssistantView: View {
     @State private var emailSkipped = false
     @State private var emailError: String?
     @State private var testingConnection = false
+    /// The Microsoft account whose tokens are saved and whose connection test passed.
+    @State private var microsoftAccount: MailAccount?
 
     // AI drafts (committed to settings and the Keychain on Continue)
     @State private var aiKind: LLMProviderKind = .none
@@ -76,6 +78,7 @@ struct SetupAssistantView: View {
         }
         .frame(width: 600, height: 580)
         .onAppear(perform: loadExisting)
+        .onDisappear { discardUnsavedMicrosoftTokens(for: microsoftAccount) }
     }
 
     // MARK: - Steps
@@ -96,6 +99,22 @@ struct SetupAssistantView: View {
                 .foregroundStyle(.secondary)
                 .padding(.top, 8)
 
+            if let account = model.account {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Connected as \(account.emailAddress) (\(account.preset.displayName))",
+                              systemImage: "person.crop.circle.badge.checkmark")
+                            .font(.headline)
+                        Text("Continue signs you out of this account so you can set up again. Your mail stays where it is; SideEye only forgets the sign-in.")
+                            .foregroundStyle(.secondary)
+                        Button("Keep this account, just change AI settings") { step = .ai }
+                            .buttonStyle(.link)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(4)
+                }
+            }
+
             Toggle("Keep it professional (plain wording, still mascot). Good for work Macs.", isOn: Binding(
                 get: { personalityRaw == Personality.professional.rawValue },
                 set: { personalityRaw = ($0 ? Personality.professional : .sideEye).rawValue }))
@@ -110,19 +129,28 @@ struct SetupAssistantView: View {
 
             Picker("Provider", selection: $presetID) {
                 ForEach(MailProviderPreset.all) { preset in
-                    Text(preset.auth == .oauth2 ? "\(preset.displayName) (coming soon)" : preset.displayName)
+                    let comingSoon = preset.auth == .oauth2 && !MicrosoftOAuthConfig.isConfigured
+                    Text(comingSoon ? "\(preset.displayName) (coming soon)" : preset.displayName)
                         .tag(preset.id)
-                        .selectionDisabled(preset.auth == .oauth2)
+                        .selectionDisabled(comingSoon)
                 }
             }
             .pickerStyle(.radioGroup)
 
-            AppPasswordInstructions(preset: preset)
+            if preset.auth == .oauth2 {
+                MicrosoftSignInCard(signedInAddress: microsoftAccount?.emailAddress, isBusy: testingConnection) {
+                    Task { await signInWithMicrosoft() }
+                }
+            } else {
+                AppPasswordInstructions(preset: preset)
+            }
 
             Form {
                 TextField("Email address", text: $emailAddress, prompt: Text("you@example.com"))
                     .textContentType(.emailAddress)
-                SecureField("\(preset.displayName) app password", text: $appPassword, prompt: Text(passwordPrompt))
+                if preset.auth == .appPassword {
+                    SecureField("\(preset.displayName) app password", text: $appPassword, prompt: Text(passwordPrompt))
+                }
             }
             .formStyle(.grouped)
             .padding(.horizontal, -20)
@@ -139,6 +167,7 @@ struct SetupAssistantView: View {
                         try model.removeAccount()
                         emailAddress = ""
                         appPassword = ""
+                        microsoftAccount = nil
                     } catch {
                         emailError = error.localizedDescription
                     }
@@ -158,11 +187,22 @@ struct SetupAssistantView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
-        .onChange(of: presetID) { emailError = nil }
+        .onChange(of: presetID) {
+            emailError = nil
+            // The saved address belongs to the saved provider. Don't carry it to another provider,
+            // where it would also be sent to Microsoft as the sign-in hint.
+            if let account = model.account {
+                if account.preset.id != presetID, emailAddress == account.emailAddress {
+                    emailAddress = ""
+                } else if account.preset.id == presetID, emailAddress.isEmpty {
+                    emailAddress = account.emailAddress
+                }
+            }
+        }
     }
 
     private var passwordPrompt: String {
-        if let account = model.account, account.preset.id == presetID, AccountStore.hasPassword(for: account) {
+        if let account = model.account, account.preset.id == presetID, AccountStore.hasCredentials(for: account) {
             return "Saved in Keychain"
         }
         return preset.id == "gmail" ? "16 letters from Google" : "From \(preset.displayName)"
@@ -337,7 +377,7 @@ struct SetupAssistantView: View {
             }
             Button(step == .done ? (personality.isFun ? "Start Side-Eyeing" : "Start Using SideEye") : "Continue") { advance() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(testingConnection)
+                .disabled(testingConnection || (step == .email && preset.auth == .oauth2 && microsoftAccount == nil))
                 .buttonStyle(.borderedProminent)
         }
     }
@@ -349,6 +389,7 @@ struct SetupAssistantView: View {
     private func advance() {
         switch step {
         case .welcome:
+            signOutForFreshSetup()
             go(1)
         case .email:
             Task {
@@ -368,9 +409,20 @@ struct SetupAssistantView: View {
         // Google shows app passwords in groups of four separated by spaces; the spaces aren't part of it.
         let password = appPassword.filter { !$0.isWhitespace }
 
-        guard preset.auth == .appPassword else {
-            emailError = "\(preset.displayName) sign-in isn't available yet. Pick another provider or Skip."
-            return false
+        if preset.auth == .oauth2 {
+            // Sign-in already saved the tokens and tested the connection.
+            guard let account = microsoftAccount else {
+                emailError = "Sign in with Microsoft first, or Skip."
+                return false
+            }
+            do {
+                try model.saveAccount(account, password: nil)
+                emailError = nil
+                return true
+            } catch {
+                emailError = "Couldn't save to the Keychain: \(error.localizedDescription)"
+                return false
+            }
         }
         guard Self.looksLikeEmail(address) else {
             emailError = "That doesn't look like an email address."
@@ -382,7 +434,7 @@ struct SetupAssistantView: View {
         account.emailAddress = address
         account.preset = preset
 
-        let hasSavedPassword = !switchingProvider && AccountStore.hasPassword(for: account)
+        let hasSavedPassword = !switchingProvider && AccountStore.hasCredentials(for: account)
         guard !password.isEmpty || hasSavedPassword else {
             emailError = "Paste the app password from \(preset.displayName)."
             return false
@@ -409,6 +461,64 @@ struct SetupAssistantView: View {
             emailError = "Couldn't save to the Keychain: \(error.localizedDescription)"
             return false
         }
+    }
+
+    /// Running setup again starts from a clean slate: sign out of the saved account (its app password
+    /// or Microsoft tokens are deleted from the Keychain). "Keep this account" skips this.
+    private func signOutForFreshSetup() {
+        guard model.account != nil else { return }
+        do {
+            try model.removeAccount()
+            emailAddress = ""
+            appPassword = ""
+            microsoftAccount = nil
+            emailError = nil
+        } catch {
+            emailError = "Couldn't sign out: \(error.localizedDescription)"
+        }
+    }
+
+    /// Opens Microsoft's sign-in sheet, stores the tokens, and checks that the mailbox opens.
+    private func signInWithMicrosoft() async {
+        let typed = emailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        emailError = nil
+        testingConnection = true
+        defer { testingConnection = false }
+        var address = typed
+        var tokensSavedFor: MailAccount?
+        do {
+            let (tokens, username) = try await MicrosoftSignIn.run(loginHint: typed.isEmpty ? nil : typed)
+            address = (username?.isEmpty == false ? username : nil) ?? typed
+            guard Self.looksLikeEmail(address) else {
+                emailError = "That doesn't look like an email address."
+                return
+            }
+            // Reuse the id from an earlier sign-in in this session, so a second try overwrites
+            // the same Keychain item instead of leaving the first refresh token behind.
+            var account = microsoftAccount ?? model.account ?? MailAccount(emailAddress: address, preset: preset)
+            account.emailAddress = address
+            account.preset = preset
+            let store = KeychainMicrosoftTokenStore(account: account)
+            try store.save(tokens)
+            tokensSavedFor = account
+            try await IMAPMailService.testConnection(account: account, credentials: MicrosoftTokenProvider(store: store))
+            emailAddress = address
+            microsoftAccount = account
+        } catch {
+            if tokensSavedFor != nil, tokensSavedFor != microsoftAccount {
+                discardUnsavedMicrosoftTokens(for: tokensSavedFor)
+            }
+            // Closing the sheet gives nil: stay on this step quietly.
+            emailError = MicrosoftOAuth.setupErrorMessage(for: error, address: address)
+        }
+    }
+
+    /// Deletes tokens from a sign-in that never became the saved account, so no refresh token is left
+    /// where "Disconnect" can't reach it. The saved Outlook account's own tokens are never touched.
+    private func discardUnsavedMicrosoftTokens(for account: MailAccount?) {
+        guard let account else { return }
+        if let saved = model.account, saved.id == account.id, saved.preset.auth == .oauth2 { return }
+        try? KeychainStore.set(nil, for: AccountStore.tokenKeychainAccount(for: account))
     }
 
     private func saveAI() -> Bool {
@@ -450,6 +560,13 @@ struct SetupAssistantView: View {
         if let account = model.account {
             presetID = account.preset.id
             emailAddress = account.emailAddress
+            if account.preset.auth == .oauth2, AccountStore.hasCredentials(for: account), !model.needsMicrosoftSignIn {
+                microsoftAccount = account
+            }
+        }
+        if model.setupOpensOnEmail {
+            model.setupOpensOnEmail = false
+            step = .email
         }
         aiKind = LLMProviderKind(rawValue: UserDefaults.standard.string(forKey: SettingsKey.llmProvider) ?? "") ?? .none
         loadAIDrafts()
@@ -580,7 +697,7 @@ private struct AppPasswordInstructions: View {
                     Text("3. Copy the password and paste it below.")
                     Link("Open Yahoo Account security", destination: URL(string: "https://login.yahoo.com/account/security")!)
                 default:
-                    Text("\(preset.displayName) requires signing in through Microsoft in your browser. That's coming in a later version.")
+                    EmptyView()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

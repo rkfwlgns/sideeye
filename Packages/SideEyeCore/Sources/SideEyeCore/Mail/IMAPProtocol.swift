@@ -88,6 +88,16 @@ public enum IMAP {
         public var uid: UInt32?
         public var flags: [String] = []
         public var body: Data?
+        /// When the server received the message (INTERNALDATE). Unlike the Date header, the sender can't set it.
+        public var receivedAt: Date?
+    }
+
+    /// Parses an IMAP date-time such as `17-Jul-1996 02:44:25 -0700` (RFC 3501; the day may be space-padded).
+    static func parseInternalDate(_ text: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "d-MMM-yyyy HH:mm:ss Z"
+        return formatter.date(from: text.trimmingCharacters(in: .whitespaces))
     }
 
     static func parseResponse(_ bytes: [UInt8]) throws -> Response {
@@ -142,6 +152,8 @@ public enum IMAP {
             let value = items[i + 1]
             if key == "UID", case .atom(let text) = value {
                 result.uid = UInt32(text)
+            } else if key == "INTERNALDATE", case .quoted(let text) = value {
+                result.receivedAt = parseInternalDate(text)
             } else if key == "FLAGS", case .list(let flags) = value {
                 result.flags = flags.compactMap { if case .atom(let f) = $0 { f } else { nil } }
             } else if key.hasPrefix("BODY[") || key.hasPrefix("RFC822") && key != "RFC822.SIZE" {
@@ -236,6 +248,12 @@ public enum IMAP {
     }
 
     // MARK: - Writing commands
+
+    /// `AUTHENTICATE XOAUTH2` with the SASL initial response on the same line (RFC 4959).
+    /// Base64 can't contain line breaks, so this is always a single line. Never logged: it carries a token.
+    static func authenticateXOAUTH2Command(user: String, accessToken: String) -> String {
+        "AUTHENTICATE XOAUTH2 " + IMAPCredential.xoauth2(user: user, accessToken: accessToken)
+    }
 
     /// Quotes a string for use in a command. Returns nil for values IMAP can't carry in a quoted string.
     public static func quoted(_ value: String) -> String? {
