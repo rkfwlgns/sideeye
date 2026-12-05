@@ -73,9 +73,12 @@ struct HowItWorksView: View {
                     .font(.callout)
 
                 Divider()
-                HStack(spacing: 4) {
-                    Text("Made by Alexander J. Kal. Want this side-eye on your organization's email?")
-                    Link("alexjkal.com", destination: URL(string: "https://alexjkal.com")!)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 4) {
+                        Text("Created by Alexander J. Kal. Want this side-eye on your organization's email?")
+                        Link("alexjkal.com", destination: URL(string: "https://alexjkal.com")!)
+                    }
+                    Text("Dedicated to ThePineappleKing 🍍").italic()
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
