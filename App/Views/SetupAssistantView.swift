@@ -161,16 +161,8 @@ struct SetupAssistantView: View {
             }
 
             if let account = model.account {
-                // Removes the saved address and deletes the app password from the Keychain. SideEye goes back to the demo inbox.
                 Button("Disconnect \(account.emailAddress)", systemImage: "xmark.circle", role: .destructive) {
-                    do {
-                        try model.removeAccount()
-                        emailAddress = ""
-                        appPassword = ""
-                        microsoftAccount = nil
-                    } catch {
-                        emailError = error.localizedDescription
-                    }
+                    disconnect()
                 }
                 .buttonStyle(.borderless)
             }
@@ -389,7 +381,7 @@ struct SetupAssistantView: View {
     private func advance() {
         switch step {
         case .welcome:
-            signOutForFreshSetup()
+            disconnect()
             go(1)
         case .email:
             Task {
@@ -446,7 +438,7 @@ struct SetupAssistantView: View {
         emailError = nil
         defer { testingConnection = false }
         do {
-            try await IMAPMailService.testConnection(account: account, password: passwordToTest)
+            try await IMAPMailService.testConnection(account: account, credentials: PasswordCredentialProvider(password: passwordToTest))
         } catch {
             emailError = error.localizedDescription
             return false
@@ -463,9 +455,10 @@ struct SetupAssistantView: View {
         }
     }
 
-    /// Running setup again starts from a clean slate: sign out of the saved account (its app password
-    /// or Microsoft tokens are deleted from the Keychain). "Keep this account" skips this.
-    private func signOutForFreshSetup() {
+    /// Disconnects the saved account: its app password or Microsoft tokens are erased for good
+    /// (see `AppModel.removeAccount`) and SideEye goes back to the demo inbox. Running setup again
+    /// starts this way too, unless the user picks "Keep this account".
+    private func disconnect() {
         guard model.account != nil else { return }
         do {
             try model.removeAccount()
@@ -498,7 +491,7 @@ struct SetupAssistantView: View {
             var account = microsoftAccount ?? model.account ?? MailAccount(emailAddress: address, preset: preset)
             account.emailAddress = address
             account.preset = preset
-            let store = KeychainMicrosoftTokenStore(account: account)
+            let store = KeychainMicrosoftTokenStore.guarded(for: account)
             try store.save(tokens)
             tokensSavedFor = account
             try await IMAPMailService.testConnection(account: account, credentials: MicrosoftTokenProvider(store: store))

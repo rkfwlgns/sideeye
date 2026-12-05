@@ -15,7 +15,7 @@ struct RootView: View {
             MessageListView()
                 .navigationSplitViewColumnWidth(min: 320, ideal: 380)
                 .safeAreaInset(edge: .top) {
-                    if model.needsMicrosoftSignIn { MicrosoftSignInBanner() }
+                    if let problem = model.microsoftProblem { MicrosoftAccessBanner(problem: problem) }
                 }
         } detail: {
             if let item = model.selectedItem {
@@ -268,20 +268,40 @@ struct MessageActions: View {
     }
 }
 
-/// Shown above the inbox when Microsoft stops accepting the saved sign-in.
-struct MicrosoftSignInBanner: View {
+/// Shown above the inbox when a Microsoft mailbox stops working. Says which problem it is
+/// and offers the one action that fixes it.
+struct MicrosoftAccessBanner: View {
+    let problem: MicrosoftAccessProblem
     @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "person.badge.key")
+            Image(systemName: problem == .signInExpired ? "person.badge.key" : "envelope.badge.shield.half.filled")
                 .foregroundStyle(.orange)
-            Text("Your Microsoft sign-in expired.")
-                .font(.callout.weight(.medium))
+            VStack(alignment: .leading, spacing: 2) {
+                switch problem {
+                case .signInExpired:
+                    Text("Your Microsoft sign-in expired.")
+                        .font(.callout.weight(.medium))
+                case .imapTurnedOff:
+                    Text("Outlook.com isn't letting SideEye read your mail.")
+                        .font(.callout.weight(.medium))
+                    Text("Turn on IMAP in Outlook.com: Settings → Mail → Forwarding and IMAP → \"Let devices and apps use IMAP\".")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Spacer(minLength: 8)
-            Button("Sign in again") { model.signInAgain() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+            switch problem {
+            case .signInExpired:
+                Button("Sign in again") { model.signInAgain() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            case .imapTurnedOff:
+                Button("Try again") { model.retryMicrosoftMailbox() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

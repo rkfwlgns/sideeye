@@ -2,12 +2,12 @@
 #   brew install xcodegen
 #   xcodegen generate
 #
-# Replace YOUR_GITHUB_USERNAME below before your first release. The bundle ID is hard to change later.
+# The bundle ID is permanent: changing it breaks saved Keychain items and updates.
 
 name: SideEye
 
 options:
-  bundleIdPrefix: io.github.YOUR_GITHUB_USERNAME
+  bundleIdPrefix: io.github.rkfwlgns
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
@@ -46,11 +46,11 @@ targets:
           NSAllowsLocalNetworking: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.YOUR_GITHUB_USERNAME.sideeye
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.rkfwlgns.sideeye
         PRODUCT_NAME: SideEye
         CODE_SIGN_ENTITLEMENTS: App/SideEye.entitlements
         ENABLE_HARDENED_RUNTIME: YES
-        # Ad hoc signing until there's an Apple Developer account. Switch to "Developer ID Application" for releases.
+        # Ad hoc for local and CI builds. scripts/package-release.sh signs releases with Developer ID.
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
         ENABLE_USER_SCRIPT_SANDBOXING: YES

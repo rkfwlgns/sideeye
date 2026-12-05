@@ -34,9 +34,13 @@ enum AccountStore {
         UserDefaults.standard.set(data, forKey: accountKey)
     }
 
+    /// Disconnect. Marks the account disconnected and erases its secrets in one step, so a Microsoft
+    /// token refresh that is still in flight can't save tokens again (see SideEyeCore/Auth/Disconnect.swift).
     static func remove(_ account: MailAccount) throws {
-        try KeychainStore.set(nil, for: passwordKeychainAccount(for: account))
-        try KeychainStore.set(nil, for: tokenKeychainAccount(for: account))
+        try DisconnectedAccounts.shared.disconnect(account.id) {
+            try KeychainStore.set(nil, for: passwordKeychainAccount(for: account))
+            try KeychainStore.set(nil, for: tokenKeychainAccount(for: account))
+        }
         UserDefaults.standard.removeObject(forKey: accountKey)
     }
 

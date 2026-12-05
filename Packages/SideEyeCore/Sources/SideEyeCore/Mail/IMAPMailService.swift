@@ -17,19 +17,11 @@ public actor IMAPMailService: MailService {
         self.credentials = credentials
     }
 
-    public init(account: MailAccount, password: String) {
-        self.init(account: account, credentials: PasswordCredentialProvider(password: password))
-    }
-
     /// Logs in and out once. Used by the setup assistant before saving an account.
     public static func testConnection(account: MailAccount, credentials: any IMAPCredentialProvider) async throws {
         let service = IMAPMailService(account: account, credentials: credentials)
         try await service.serialized { try await service.withConnection { _ in } }
         await service.disconnect()
-    }
-
-    public static func testConnection(account: MailAccount, password: String) async throws {
-        try await testConnection(account: account, credentials: PasswordCredentialProvider(password: password))
     }
 
     public func disconnect() async {

@@ -10,6 +10,11 @@ struct KeychainMicrosoftTokenStore: MicrosoftTokenStore {
         keychainAccount = AccountStore.tokenKeychainAccount(for: account)
     }
 
+    /// The store to use everywhere: refuses to read or write once the account is disconnected.
+    static func guarded(for account: MailAccount) -> DisconnectAwareTokenStore {
+        DisconnectAwareTokenStore(KeychainMicrosoftTokenStore(account: account), accountID: account.id)
+    }
+
     func load() -> MicrosoftTokens? {
         guard let json = KeychainStore.get(keychainAccount) else { return nil }
         return try? JSONDecoder().decode(MicrosoftTokens.self, from: Data(json.utf8))

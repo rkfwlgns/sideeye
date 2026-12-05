@@ -60,8 +60,17 @@ final class AppModel {
     var isShowingSetup = false
     /// Set when the setup assistant should open straight on the email step (to sign in again).
     var setupOpensOnEmail = false
-    /// True after Microsoft refused the saved sign-in (revoked, password changed, or expired).
-    private(set) var needsMicrosoftSignIn = false
+    /// Set when a Microsoft mailbox stops working: the sign-in expired, or IMAP is turned off.
+    /// The inbox shows a banner that says which, and what to do.
+    private(set) var microsoftProblem: MicrosoftAccessProblem?
+    /// True when Microsoft no longer accepts the saved sign-in.
+    var needsMicrosoftSignIn: Bool { microsoftProblem == .signInExpired }
+
+    /// Tries the mailbox again, after the user turned IMAP back on.
+    func retryMicrosoftMailbox() {
+        microsoftProblem = nil
+        Task { await load() }
+    }
 
     /// Opens the setup assistant on the email step so the user can sign in to Microsoft again.
     func signInAgain() {
@@ -84,6 +93,8 @@ final class AppModel {
         switchService()
     }
 
+    /// Disconnect is total: secrets are erased and can't come back (see SideEyeCore/Auth/Disconnect.swift),
+    /// the connection is closed, and any mail still loading for this account is dropped (see `load`).
     func removeAccount() throws {
         guard let account else { return }
         try AccountStore.remove(account)
@@ -93,6 +104,8 @@ final class AppModel {
 
     /// Real mail for a saved account (a Microsoft account with no tokens asks to sign in again); the demo inbox otherwise.
     private var service: any MailService = AppModel.makeService(for: AccountStore.load())
+    /// Bumped whenever the account changes, so work started for the old account can tell it's stale.
+    private var serviceGeneration = 0
     private let mailbox = "INBOX"
 
     var isDemo: Bool { service is MockMailService }
@@ -104,11 +117,11 @@ final class AppModel {
             guard let password = KeychainStore.get(AccountStore.passwordKeychainAccount(for: account)) else {
                 return MockMailService()
             }
-            return IMAPMailService(account: account, password: password)
+            return IMAPMailService(account: account, credentials: PasswordCredentialProvider(password: password))
         case .oauth2:
             // Even with no tokens, connect: the provider throws signInRequired and the
             // "Sign in again" banner appears, instead of silently showing the demo inbox.
-            let store = KeychainMicrosoftTokenStore(account: account)
+            let store = KeychainMicrosoftTokenStore.guarded(for: account)
             return IMAPMailService(account: account, credentials: MicrosoftTokenProvider(store: store))
         }
     }
@@ -117,7 +130,8 @@ final class AppModel {
     private func switchService() {
         if let old = service as? IMAPMailService { Task { await old.disconnect() } }
         service = Self.makeService(for: account)
-        needsMicrosoftSignIn = false
+        serviceGeneration += 1
+        microsoftProblem = nil
         items = []
         verdicts = [:]
         locations = [:]
@@ -129,15 +143,15 @@ final class AppModel {
     func autoRefresh() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(300))
-            // While Microsoft needs a new sign-in, polling would only repeat the same refused login.
-            if !isDemo, !isLoading, !needsMicrosoftSignIn { await load() }
+            // While a Microsoft mailbox is refusing SideEye, polling would only repeat the same refused login.
+            if !isDemo, !isLoading, microsoftProblem == nil { await load() }
         }
     }
 
     private func report(_ error: any Error) {
-        // A refused Microsoft sign-in gets the "Sign in again" banner instead of an alert.
-        if error as? MicrosoftAuthError == .signInRequired || error as? IMAPError == .oauthRejected {
-            needsMicrosoftSignIn = true
+        // A refused Microsoft mailbox gets a banner that says why, instead of an alert.
+        if let problem = MicrosoftAccessProblem(error) {
+            microsoftProblem = problem
             return
         }
         errorMessage = error.localizedDescription
@@ -182,8 +196,12 @@ final class AppModel {
     func load() async {
         isLoading = true
         defer { isLoading = false }
+        // If the account is disconnected or switched while this runs, its results are dropped:
+        // no old mail reappears, and no more of it goes to the AI or reputation services.
+        let generation = serviceGeneration
         do {
-            let fetched = try await service.fetchRecent(mailbox: mailbox, limit: ScanPolicy.inboxLimit)
+            let fetched = try await service.fetchRecent(mailbox: mailbox, limit: ScanPolicy.inboxLimit(for: account?.preset))
+            guard generation == serviceGeneration else { return }
             // Keep messages moved out of the inbox this session, so Archive/Quarantine/Trash still show them.
             let fetchedIDs = Set(fetched.map(\.id))
             let moved = items.filter { (locations[$0.id] ?? .inbox) != .inbox && !fetchedIDs.contains($0.id) }
@@ -192,8 +210,9 @@ final class AppModel {
             }
             items = fetched + moved
             errorMessage = nil
-            needsMicrosoftSignIn = false
+            microsoftProblem = nil
         } catch {
+            guard generation == serviceGeneration else { return }
             report(error)
             return
         }
@@ -210,8 +229,10 @@ final class AppModel {
         guard analyzer.llm != nil || !analyzer.reputation.isEmpty else { return }
         let now = Date.now
         for item in new where ScanPolicy.wantsDeepScan(item, now: now) {
+            guard generation == serviceGeneration else { return }
             deepScanInProgress.insert(item.id)
             let verdict = await analyzer.analyze(item.message)
+            guard generation == serviceGeneration else { deepScanInProgress.remove(item.id); return }
             verdicts[item.id] = verdict
             deepScanInProgress.remove(item.id)
         }

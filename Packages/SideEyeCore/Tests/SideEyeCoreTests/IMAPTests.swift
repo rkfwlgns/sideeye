@@ -86,6 +86,12 @@ struct ScanPolicyTests {
 
     @Test func inboxLimitIs365() {
         #expect(ScanPolicy.inboxLimit == 365)
+        #expect(ScanPolicy.inboxLimit(for: .gmail) == 365)
+        #expect(ScanPolicy.inboxLimit(for: nil) == 365)
+    }
+
+    @Test func outlookLoadsNewest100() {
+        #expect(ScanPolicy.inboxLimit(for: .outlook) == 100)
     }
 
     @Test func deepScansMailReceivedInThePastWeek() {
