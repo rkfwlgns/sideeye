@@ -31,18 +31,41 @@ public enum MicrosoftAuthError: Error, Equatable, LocalizedError {
         case .signInRequired:
             return "Your Microsoft sign-in expired. Sign in again to keep checking your mail."
         case .microsoftError(let code, let description):
-            if Self.isAccountTypeError(code: code, description: description) {
-                return "SideEye works with personal Microsoft accounts like Outlook.com and Hotmail. Work and school accounts aren't supported yet. (Microsoft said: \(code))"
+            let said = "(Microsoft said: \(code))"
+            switch Self.reason(code: code, description: description) {
+            case .notPersonalAccount:
+                return "SideEye works with personal Microsoft accounts like Outlook.com and Hotmail. Work and school accounts aren't supported yet. \(said)"
+            case .microsoftBusy:
+                return "Microsoft is having trouble right now. Try again in a few minutes. \(said)"
+            case .sideEyeSetup:
+                return "This is a problem with SideEye's Microsoft setup, not your account. Please report it at github.com/rkfwlgns/sideeye/issues. \(said)"
+            case .other:
+                return "Microsoft sign-in didn't finish. Try again. \(said)"
             }
-            return "Microsoft sign-in didn't finish. Try again. (Microsoft said: \(code))"
         }
     }
 
-    /// Errors the `/consumers` endpoint gives for work, school, or otherwise non-personal accounts.
-    /// Anything else (outages, throttling) is a plain "try again".
-    private static func isAccountTypeError(code: String, description: String) -> Bool {
-        if code == "invalid_request" || code == "unauthorized_client" { return true }
-        return ["AADSTS50020", "AADSTS50194", "AADSTS90072"].contains { description.contains($0) }
+    /// What a Microsoft error means for the user, so the message says what they can do about it.
+    enum Reason: Equatable { case notPersonalAccount, microsoftBusy, sideEyeSetup, other }
+
+    /// Sorts Microsoft's OAuth `error` codes and AADSTS codes (from `error_description`).
+    /// Sources: learn.microsoft.com, "Microsoft identity platform and OAuth 2.0 authorization code flow"
+    /// (authorize and token endpoint error tables) and "Microsoft Entra authentication and authorization
+    /// error codes", checked 2026-12-05. Microsoft documents no specific code for a work account on a
+    /// personal-accounts-only app (its sign-in page usually stops those itself), so only AADSTS50020,
+    /// "user account does not exist in tenant", is read as the wrong kind of account.
+    static func reason(code: String, description: String) -> Reason {
+        func mentions(_ ids: String...) -> Bool { ids.contains { description.contains($0) } }
+        if mentions("AADSTS50020") { return .notPersonalAccount }
+        if ["server_error", "temporarily_unavailable"].contains(code) { return .microsoftBusy }
+        // A wrong redirect address (50011), an unknown app (700016), or the app's registration
+        // refusing this request: nothing the user can fix.
+        if mentions("AADSTS50011", "AADSTS700016")
+            || ["unauthorized_client", "invalid_client", "unsupported_response_type",
+                "unsupported_grant_type", "invalid_scope", "invalid_resource"].contains(code) {
+            return .sideEyeSetup
+        }
+        return .other
     }
 }
 
@@ -221,5 +244,27 @@ extension Data {
         let remainder = base64.count % 4
         if remainder > 0 { base64 += String(repeating: "=", count: 4 - remainder) }
         self.init(base64Encoded: base64)
+    }
+}
+
+/// Why a connected Microsoft mailbox stopped working, so the inbox banner can say what to do.
+public enum MicrosoftAccessProblem: Sendable, Equatable {
+    /// Microsoft no longer accepts the saved sign-in (expired, revoked, or the password changed). Fix: sign in again.
+    case signInExpired
+    /// The sign-in is fine, but the mailbox refuses it: almost always IMAP is turned off in Outlook.com. Fix: turn IMAP on.
+    case imapTurnedOff
+
+    /// Classifies an error from loading mail; nil for anything that isn't a Microsoft access problem.
+    public init?(_ error: any Error) {
+        if error as? MicrosoftAuthError == .signInRequired {
+            self = .signInExpired
+        } else if error as? IMAPError == .oauthRejected {
+            // `oauthRejected` only surfaces after `withOAuthRetry` got a freshly refreshed token and the
+            // mailbox still said no. Had the refresh failed, the error would be `signInRequired` instead.
+            // So the sign-in itself is valid, and the mailbox is refusing it.
+            self = .imapTurnedOff
+        } else {
+            return nil
+        }
     }
 }

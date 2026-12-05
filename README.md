@@ -31,7 +31,7 @@ Every verdict comes with **the receipts**: plain-language reasons like *"It show
 You need a Mac with **macOS 26 Tahoe** or later, and a **Gmail**, **Yahoo Mail**, or **Outlook.com / Hotmail** account.
 
 1. **Download** `SideEye-0.1.0.dmg` from [Releases](https://github.com/rkfwlgns/sideeye/releases), open it, and drag **SideEye** onto the **Applications** folder.
-2. **Open it.** macOS will say it can't check the app for malware, because SideEye isn't registered with Apple yet (that costs $99 a year, and it's on the list). Click **Done**, open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once.
+2. **Open it.** SideEye is signed by its developer and checked by Apple, so it opens like any other app.
 3. **Follow the Setup Assistant.** It shows you how to get an *app password* from Google or Yahoo (a separate password just for SideEye that you can cancel anytime), or lets you sign in with Microsoft for Outlook.com, Hotmail, Live, and MSN. It checks that it works and loads your inbox.
 
 Want a look first? Skip the email step and SideEye shows a demo inbox with every kind of verdict.
@@ -66,7 +66,7 @@ Use **Ollama** to run the AI free on your own Mac, where nothing leaves your com
 
 SideEye is built to cost you as little as possible: data, battery, and AI bills.
 
-- **It looks at your newest 365 emails**, not your whole mailbox, and reads only the first 512 KB of each one.
+- **It looks at your newest 365 emails** (100 for Outlook.com), not your whole mailbox, and reads only the first 512 KB of each one.
 - **Every one of them gets the quick checks.** They run on your Mac and cost nothing.
 - **Only the past 7 days' mail gets the deep scan** (scam-list lookups and AI), because that's the mail you're about to act on. Older mail keeps its quick-check verdict, and you can rescan any email by hand.
 - **"The past 7 days" means when your email provider received it**, not the date the sender wrote on it, so a scammer can't backdate an email to dodge the deep scan.
@@ -114,7 +114,7 @@ Press **⌘R**. The `.xcodeproj` is generated from `project.yml`, so run `xcodeg
 
 **Test the engine:** `cd Packages/SideEyeCore && swift test`
 
-**Release:** push a tag (`git tag v0.1.0 && git push origin v0.1.0`). GitHub Actions tests, builds, and creates a draft release with the `.dmg`, a `.zip`, and the [release notes](docs/RELEASE_NOTES.md). To build them locally, run `bash scripts/package-release.sh` (output goes to `build/`).
+**Release:** releases are signed and notarized on the maintainer's Mac, so signing keys never leave it. `bash scripts/package-release.sh` builds, signs with the Developer ID in the keychain, notarizes with Apple, and writes the `.dmg` and `.zip` to `build/`. Without a Developer ID certificate it makes an ad hoc build for testing. The files are then uploaded to the GitHub release with the [release notes](docs/RELEASE_NOTES.md).
 
 ```
 App/                    The Mac app: views, Setup Assistant, Keychain, settings, demo inbox

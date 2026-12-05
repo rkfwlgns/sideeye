@@ -54,14 +54,35 @@ struct MicrosoftOAuthTests {
     }
 
     @Test func microsoftErrorMessageExplainsPersonalAccounts() {
-        let text = MicrosoftAuthError.microsoftError(code: "invalid_request", description: "x").errorDescription ?? ""
+        let text = MicrosoftAuthError.microsoftError(code: "invalid_request", description: "AADSTS50020: does not exist in tenant").errorDescription ?? ""
         #expect(text.hasPrefix("SideEye works with personal Microsoft accounts like Outlook.com and Hotmail. Work and school accounts aren't supported yet."))
     }
 
-    @Test func transientMicrosoftErrorSaysTryAgain() {
+    @Test(arguments: [
+        ("invalid_request", "AADSTS50020: User account does not exist in tenant", MicrosoftAuthError.Reason.notPersonalAccount),
+        ("temporarily_unavailable", "busy", .microsoftBusy),
+        ("server_error", "", .microsoftBusy),
+        ("invalid_request", "AADSTS50011: The redirect URI does not match", .sideEyeSetup),
+        ("unauthorized_client", "AADSTS700016: Application not found", .sideEyeSetup),
+        ("invalid_client", "", .sideEyeSetup),
+        ("invalid_scope", "", .sideEyeSetup),
+        ("invalid_request", "AADSTS90002: tenant not found", .other),   // a plain protocol error is not "wrong account type"
+        ("interaction_required", "", .other),
+    ])
+    func microsoftErrorsAreSortedByWhatTheUserCanDo(code: String, description: String, expected: MicrosoftAuthError.Reason) {
+        #expect(MicrosoftAuthError.reason(code: code, description: description) == expected)
+    }
+
+    @Test func transientMicrosoftErrorSaysTryLater() {
         let text = MicrosoftAuthError.microsoftError(code: "temporarily_unavailable", description: "busy").errorDescription ?? ""
-        #expect(text.hasPrefix("Microsoft sign-in didn't finish. Try again."))
+        #expect(text.hasPrefix("Microsoft is having trouble right now. Try again in a few minutes."))
         #expect(!text.contains("Work and school"))
+    }
+
+    @Test func setupProblemAsksForABugReport() {
+        let text = MicrosoftAuthError.microsoftError(code: "invalid_request", description: "AADSTS50011: reply URL mismatch").errorDescription ?? ""
+        #expect(text.contains("not your account"))
+        #expect(text.contains("github.com/rkfwlgns/sideeye/issues"))
     }
 
     @Test func workAccountErrorCodeInDescriptionExplainsPersonalAccounts() {
@@ -110,5 +131,21 @@ struct MicrosoftOAuthTests {
         #expect(throws: MicrosoftAuthError.signInRequired) {
             try MicrosoftOAuth.decodeTokens(Data(#"{"error":"invalid_grant"}"#.utf8), status: 400, previousRefreshToken: "R", now: .now)
         }
+    }
+}
+
+@Suite("Microsoft access problems")
+struct MicrosoftAccessProblemTests {
+    @Test func expiredSignInAsksToSignInAgain() {
+        #expect(MicrosoftAccessProblem(MicrosoftAuthError.signInRequired) == .signInExpired)
+    }
+
+    @Test func mailboxRefusingAFreshTokenMeansIMAPIsOff() {
+        #expect(MicrosoftAccessProblem(IMAPError.oauthRejected) == .imapTurnedOff)
+    }
+
+    @Test func otherErrorsAreNotAccessProblems() {
+        #expect(MicrosoftAccessProblem(IMAPError.timedOut) == nil)
+        #expect(MicrosoftAccessProblem(MicrosoftAuthError.badResponse) == nil)
     }
 }
