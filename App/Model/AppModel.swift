@@ -58,6 +58,16 @@ final class AppModel {
     /// demo inbox until the IMAP service exists.
     private(set) var account: MailAccount? = AccountStore.load()
     var isShowingSetup = false
+    /// Set when the setup assistant should open straight on the email step (to sign in again).
+    var setupOpensOnEmail = false
+    /// True after Microsoft refused the saved sign-in (revoked, password changed, or expired).
+    private(set) var needsMicrosoftSignIn = false
+
+    /// Opens the setup assistant on the email step so the user can sign in to Microsoft again.
+    func signInAgain() {
+        setupOpensOnEmail = true
+        isShowingSetup = true
+    }
 
     private static let setupSeenKey = "setup.hasBeenShown"
 
@@ -81,23 +91,33 @@ final class AppModel {
         switchService()
     }
 
-    /// Real mail once an account with a saved app password exists; the demo inbox otherwise.
+    /// Real mail for a saved account (a Microsoft account with no tokens asks to sign in again); the demo inbox otherwise.
     private var service: any MailService = AppModel.makeService(for: AccountStore.load())
     private let mailbox = "INBOX"
 
     var isDemo: Bool { service is MockMailService }
 
     private static func makeService(for account: MailAccount?) -> any MailService {
-        guard let account, let password = KeychainStore.get(AccountStore.passwordKeychainAccount(for: account)) else {
-            return MockMailService()
+        guard let account else { return MockMailService() }
+        switch account.preset.auth {
+        case .appPassword:
+            guard let password = KeychainStore.get(AccountStore.passwordKeychainAccount(for: account)) else {
+                return MockMailService()
+            }
+            return IMAPMailService(account: account, password: password)
+        case .oauth2:
+            // Even with no tokens, connect: the provider throws signInRequired and the
+            // "Sign in again" banner appears, instead of silently showing the demo inbox.
+            let store = KeychainMicrosoftTokenStore(account: account)
+            return IMAPMailService(account: account, credentials: MicrosoftTokenProvider(store: store))
         }
-        return IMAPMailService(account: account, password: password)
     }
 
     /// Drops the old mailbox's state and loads the new one.
     private func switchService() {
         if let old = service as? IMAPMailService { Task { await old.disconnect() } }
         service = Self.makeService(for: account)
+        needsMicrosoftSignIn = false
         items = []
         verdicts = [:]
         locations = [:]
@@ -109,11 +129,17 @@ final class AppModel {
     func autoRefresh() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(300))
-            if !isDemo, !isLoading { await load() }
+            // While Microsoft needs a new sign-in, polling would only repeat the same refused login.
+            if !isDemo, !isLoading, !needsMicrosoftSignIn { await load() }
         }
     }
 
     private func report(_ error: any Error) {
+        // A refused Microsoft sign-in gets the "Sign in again" banner instead of an alert.
+        if error as? MicrosoftAuthError == .signInRequired || error as? IMAPError == .oauthRejected {
+            needsMicrosoftSignIn = true
+            return
+        }
         errorMessage = error.localizedDescription
     }
 
@@ -157,7 +183,7 @@ final class AppModel {
         isLoading = true
         defer { isLoading = false }
         do {
-            let fetched = try await service.fetchRecent(mailbox: mailbox, limit: 200)
+            let fetched = try await service.fetchRecent(mailbox: mailbox, limit: ScanPolicy.inboxLimit)
             // Keep messages moved out of the inbox this session, so Archive/Quarantine/Trash still show them.
             let fetchedIDs = Set(fetched.map(\.id))
             let moved = items.filter { (locations[$0.id] ?? .inbox) != .inbox && !fetchedIDs.contains($0.id) }
@@ -166,8 +192,9 @@ final class AppModel {
             }
             items = fetched + moved
             errorMessage = nil
+            needsMicrosoftSignIn = false
         } catch {
-            errorMessage = error.localizedDescription
+            report(error)
             return
         }
 
@@ -178,9 +205,11 @@ final class AppModel {
             verdicts[item.id] = analyzer.quickVerdict(for: item.message)
         }
 
-        // Then reputation + LLM, which may hit the network.
+        // Then reputation + LLM, which may hit the network and cost money: only for the past week's mail.
+        // Older mail keeps its local verdict and can still be rescanned by hand.
         guard analyzer.llm != nil || !analyzer.reputation.isEmpty else { return }
-        for item in new {
+        let now = Date.now
+        for item in new where ScanPolicy.wantsDeepScan(item, now: now) {
             deepScanInProgress.insert(item.id)
             let verdict = await analyzer.analyze(item.message)
             verdicts[item.id] = verdict

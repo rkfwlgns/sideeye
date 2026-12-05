@@ -11,6 +11,7 @@ public enum IMAPError: Error, LocalizedError, Equatable {
     case timedOut
     case closed
     case invalidInput(String)
+    case oauthRejected
 
     public var errorDescription: String? {
         switch self {
@@ -21,6 +22,7 @@ public enum IMAPError: Error, LocalizedError, Equatable {
         case .timedOut: "The mail server took too long to answer."
         case .closed: "The mail server closed the connection."
         case .invalidInput(let what): "\(what) contains characters SideEye can't send to the mail server."
+        case .oauthRejected: "Microsoft didn't accept SideEye's sign-in."
         }
     }
 }
@@ -84,6 +86,10 @@ actor IMAPConnection {
             switch response {
             case .tagged(let t, let status, let text) where t == tag:
                 return Result(untagged: untagged, status: status, text: text)
+            case .continuation:
+                // Only AUTHENTICATE gets here: after a failed XOAUTH2 the server sends a base64 error
+                // as a continuation and waits. An empty line ends the exchange, and the tagged NO follows.
+                try await send(Data("\r\n".utf8))
             case .untaggedStatus(.bye, _):
                 // Servers send BYE before LOGOUT's OK; anywhere else it means the connection is ending.
                 if !command.uppercased().hasPrefix("LOGOUT") { throw IMAPError.closed }
