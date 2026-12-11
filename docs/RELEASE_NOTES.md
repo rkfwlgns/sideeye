@@ -8,7 +8,7 @@ SideEye is a free, open-source Mac email app that gives every message a side-eye
 
 ## Install
 1. Download `SideEye-0.1.0.dmg`, open it, and drag **SideEye** onto the **Applications** folder. (Prefer a zip? `SideEye-0.1.0.zip` has the same app.)
-2. Open it. SideEye is signed and notarized by Apple, so it opens like any other app.
+2. Open it. SideEye is signed with the developer's Apple-issued Developer ID and notarized by Apple (an automated malware scan), so it opens like any other app.
 
 Requires macOS 26 Tahoe or later.
 
